@@ -1115,7 +1115,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 #spine-root .panel .seg.sub button{padding:5px 6px}
 #spine-root .pin.rad{cursor:default;pointer-events:none;font-size:12px;font-weight:700;color:var(--rc);background:#060a12e0;border:1px solid var(--rc);border-radius:7px;padding:1px 7px;text-shadow:none;white-space:nowrap}#spine-root .pin.rad::before{display:none}#spine-root .legend:empty{display:none}
 #ankle-root .app,#pelvis-root .app,#acet-root .app,#femur-root .app,#shoulder-root .app,#wrist-root .app,#spine-root .app{height:calc(100vh - var(--bar));height:calc(100dvh - var(--bar))}
-@media(max-width:860px){#ankle-root .app,#pelvis-root .app,#acet-root .app,#femur-root .app,#shoulder-root .app,#wrist-root .app,#spine-root .app{height:auto}}
+@media(max-width:860px){html,body{overscroll-behavior:none}#ankle-root .app,#pelvis-root .app,#acet-root .app,#femur-root .app,#shoulder-root .app,#wrist-root .app,#spine-root .app{height:calc(100vh - var(--bar));height:calc(100dvh - var(--bar));grid-template-columns:1fr;grid-template-rows:minmax(0,56fr) minmax(0,44fr);overflow:hidden}#ankle-root .stage,#pelvis-root .stage,#acet-root .stage,#femur-root .stage,#shoulder-root .stage,#wrist-root .stage,#spine-root .stage{height:auto;min-height:0}#ankle-root .panel,#pelvis-root .panel,#acet-root .panel,#femur-root .panel,#shoulder-root .panel,#wrist-root .panel,#spine-root .panel{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}}@media(max-width:860px) and (orientation:landscape){#ankle-root .app,#pelvis-root .app,#acet-root .app,#femur-root .app,#shoulder-root .app,#wrist-root .app,#spine-root .app{grid-template-columns:minmax(0,1fr) minmax(250px,42%);grid-template-rows:minmax(0,1fr)}#ankle-root .panel,#pelvis-root .panel,#acet-root .panel,#femur-root .panel,#shoulder-root .panel,#wrist-root .panel,#spine-root .panel{border-top:0;border-left:1px solid var(--ln)}}
 .bar{gap:10px;padding:0 10px}
 .sw{display:flex!important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;gap:3px}
 .sw::-webkit-scrollbar{display:none}
@@ -1727,7 +1727,7 @@ function App(){
  const host=useRef(),eng=useRef(),pr=useRef(0);
  const [mode,setMode]=useState('lh'),[mech,setMech]=useState('SER'),[prog,setProg]=useState(0),[play,setPlay]=useState(false);
  const [vr,setVr]=useState({med:'bone',post:'bone',lat:'bone',mais:false}),[web,setWeb]=useState('B');
- const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700),[tg,setTg]=useState({lig:true,force:true,xray:false,labels:false}),xr0=useRef(null),[quiz,setQuiz]=useState(null),[err,setErr]=useState(false);
+ const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700&&window.innerHeight>560),[tg,setTg]=useState({lig:true,force:true,xray:false,labels:false}),xr0=useRef(null),[quiz,setQuiz]=useState(null),[err,setErr]=useState(false);
  const XRK=['lig','force'],setXr=on=>{if(on){xr0.current=Object.fromEntries(XRK.map(k=>[k,tg[k]]));setTg({...tg,xray:true,...Object.fromEntries(XRK.map(k=>[k,false]))})}else{setTg({...tg,xray:false,...(xr0.current||{})});xr0.current=null}};
  const [nl,setNl]=useState(true);
  pr.current=prog;
@@ -2178,7 +2178,7 @@ const MECH=[['APC','APC','AP compression'],['LC','LC','Lateral compression'],['V
 function App(){
  const host=useRef(),hud=useRef(),eng=useRef(),fr=useRef(0);
  const [mech,setMech]=useState('N'),[grade,setGrade]=useState(2),[vsv,setVsv]=useState('sym'),[f,setF]=useState(0),[play,setPlay]=useState(false);
- const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700),[tg,setTg]=useState({lig:true,labels:false,force:true,xray:false,rad:false}),xr0=useRef(null),[sel,setSel]=useState(null),[err,setErr]=useState(false),[,bump]=useState(0);
+ const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700&&window.innerHeight>560),[tg,setTg]=useState({lig:true,labels:false,force:true,xray:false,rad:false}),xr0=useRef(null),[sel,setSel]=useState(null),[err,setErr]=useState(false),[,bump]=useState(0);
  const XRK=['lig','force'],setXr=on=>{if(on){xr0.current=Object.fromEntries(XRK.map(k=>[k,tg[k]]));setTg({...tg,xray:true,...Object.fromEntries(XRK.map(k=>[k,false]))})}else{setTg({...tg,xray:false,...(xr0.current||{})});xr0.current=null}};
  fr.current=f;MIR=side==='L';
  useEffect(()=>{eng.current&&eng.current.setSide(side)},[side]);
@@ -2545,7 +2545,7 @@ setXray(on){[this.ctxMat].forEach(m=>{m.transparent=on;m.opacity=on?.25:1;m.dept
 const {useState,useEffect,useRef}=React;const html=htm.bind(React.createElement);
 function App(){
  const host=useRef(),eng=useRef(),dr=useRef(.6);
- const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700),[ty,setTy]=useState('N'),[d,setD]=useState(.6),[play,setPlay]=useState(false),[tg,setTg]=useState({labels:false,xray:false,head:false,code:false,rad:false}),xr0=useRef(null),[sel,setSel]=useState(null),[err,setErr]=useState(false);
+ const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700&&window.innerHeight>560),[ty,setTy]=useState('N'),[d,setD]=useState(.6),[play,setPlay]=useState(false),[tg,setTg]=useState({labels:false,xray:false,head:false,code:false,rad:false}),xr0=useRef(null),[sel,setSel]=useState(null),[err,setErr]=useState(false);
  const XRK=['code'],setXr=on=>{if(on){xr0.current=Object.fromEntries(XRK.map(k=>[k,tg[k]]));setTg({...tg,xray:true,...Object.fromEntries(XRK.map(k=>[k,false]))})}else{setTg({...tg,xray:false,...(xr0.current||{})});xr0.current=null}};
  dr.current=d;MIR=side==='L';
  useEffect(()=>{eng.current&&eng.current.setSide(side)},[side]);
@@ -2933,7 +2933,7 @@ class Eng{
 const {useState,useEffect,useRef}=React;const html=htm.bind(React.createElement);
 function App(){
  const host=useRef(),eng=useRef(),dr=useRef(.7);
- const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700),[reg,setReg]=useState(1),[sys,setSys]=useState(0),[ty,setTy]=useState('N'),[d,setD]=useState(.7),[play,setPlay]=useState(false);
+ const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700&&window.innerHeight>560),[reg,setReg]=useState(1),[sys,setSys]=useState(0),[ty,setTy]=useState('N'),[d,setD]=useState(.7),[play,setPlay]=useState(false);
  const [tg,setTg]=useState({labels:false,xray:false,ao:false,force:true}),xr0=useRef(null),[sel,setSel]=useState(null),[err,setErr]=useState(false);
  const XRK=['ao','force'],setXr=on=>{if(on){xr0.current=Object.fromEntries(XRK.map(k=>[k,tg[k]]));setTg({...tg,xray:true,...Object.fromEntries(XRK.map(k=>[k,false]))})}else{setTg({...tg,xray:false,...(xr0.current||{})});xr0.current=null}};
  dr.current=d;MIR=side==='L';
@@ -3407,7 +3407,7 @@ const {useState,useEffect,useRef}=React;const html=htm.bind(React.createElement)
 const fmt=(v,u,dp)=>v==null?'—':(dp?v.toFixed(dp):Math.round(v))+u;
 function App(){
  const host=useRef(),eng=useRef(),dr=useRef(0);
- const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700),[sys,setSys]=useState('fer'),[mk,setMk]=useState('normal'),[us,setUs]=useState(false),[d,setD]=useState(0),[play,setPlay]=useState(false),[ex,setEx]=useState(0);
+ const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700&&window.innerHeight>560),[sys,setSys]=useState('fer'),[mk,setMk]=useState('normal'),[us,setUs]=useState(false),[d,setD]=useState(0),[play,setPlay]=useState(false),[ex,setEx]=useState(0);
  const [tg,setTg]=useState({labels:false,xray:false,cart:true,meas:true,hand:true,tint:true}),xr0=useRef(null),[sel,setSel]=useState(null),[m,setM]=useState(null),[err,setErr]=useState(false),[cmp,setCmp]=useState(false);
  dr.current=d;
  useEffect(()=>{try{eng.current=new Eng(host.current,h=>setSel(h),v=>setM({RI:v.RI,PT:v.PT,RH:v.RH,UV:v.UV,step:v.step}))}catch(e){console.error(e);setErr(true)}return()=>{if(eng.current){eng.current.dispose();eng.current=null}}},[]);
@@ -3930,7 +3930,7 @@ class SEng{
 const {useState,useEffect,useRef}=React;const html=htm.bind(React.createElement);
 function App(){
  const host=useRef(),eng=useRef(),dr=useRef(0);
- const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700),[cat,setCat]=useState('cl'),[mk,setMk]=useState('normal'),[d,setD]=useState(0),[play,setPlay]=useState(false);
+ const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700&&window.innerHeight>560),[cat,setCat]=useState('cl'),[mk,setMk]=useState('normal'),[d,setD]=useState(0),[play,setPlay]=useState(false);
  const [tg,setTg]=useState({labels:false,xray:false,mus:true,lig:true,cart:true,tint:true}),xr0=useRef(null),[sel,setSel]=useState(null),[err,setErr]=useState(false);
  dr.current=d;
  useEffect(()=>{try{eng.current=new SEng(host.current,h=>setSel(h))}catch(e){console.error(e);setErr(true)}return()=>{if(eng.current){eng.current.dispose();eng.current=null}}},[]);
@@ -4001,7 +4001,7 @@ window.mountWristTab=function(){return window.mountWrist(document.getElementById
 window.mountSpine=function(){
 const ROOT=document.getElementById('spine-root');
 const T=THREE,deg=Math.PI/180,V=(x,y,z)=>new T.Vector3(x,y,z);
-const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),ease=t=>{t=clamp(t,0,1);return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2};
 const SD=window.SPD,FX=window.FXCAP;
 const NAMES=['C1','C2','C3','C4','C5','C6','C7','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10','T11','T12','L1','L2','L3','L4','L5','S','Co'];
 const VERT=NAMES.slice(0,24),IX=Object.fromEntries(NAMES.map((n,i)=>[n,i]));
@@ -4409,7 +4409,7 @@ class Eng{
   m.matrix.makeBasis(x.multiplyScalar(w),y.multiplyScalar(len),f.multiplyScalar(t));m.matrix.setPosition(P)}
 
  /* ---- injuries ---- */
- clear(){this.frags.forEach(f=>{f.cells.forEach(c=>{this.root.remove(c.g);(c.mats||[]).forEach(m=>m.dispose())});if(f.lines){this.root.remove(f.lines);f.lines.geometry.dispose()}if(f.cap){this.root.remove(f.cap);f.cap.geometry.dispose()}if(f.mg){f.mg.dispose()}});
+ clear(){this.frags.forEach(f=>{f.cells.forEach(c=>{this.root.remove(c.g);(c.mats||[]).forEach(m=>m.dispose());(c.geos||[]).forEach(g=>g&&g.dispose())});if(f.lines){this.root.remove(f.lines);f.lines.geometry.dispose()}if(f.cap){this.root.remove(f.cap);f.cap.geometry.dispose()}if(f.mg){f.mg.dispose()}});
   this.arrows.forEach(a=>{this.root.remove(a.g);a.g.traverse(o=>o.geometry&&o.geometry.dispose());a.d.remove()});this.arrows=[];this.frags=[];
   NAMES.forEach(n=>this.geo[n].userData.band.fill(0))}
  setType(k,lv){
@@ -4430,7 +4430,7 @@ class Eng{
    const mk=(f,rest,geos,extra)=>{const pls=rest.map(()=>new T.Plane()),g=new T.Group();g.matrixAutoUpdate=false;
     const mf=new T.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:.78,metalness:0,clippingPlanes:pls}),mb=new T.MeshStandardMaterial({color:'#b9a47c',roughness:.95,side:T.BackSide,clippingPlanes:pls});
     geos.forEach(geo=>{if(!geo)return;const a=new T.Mesh(geo,mf),b=new T.Mesh(geo,mb);a.userData={f};b.userData={f,fx:1};g.add(a,b)});
-    if(!g.children.length)return;this.root.add(g);f.cells.push({g,rest,pls,mats:[mf,mb],meshes:g.children.slice(),...extra})};
+    if(!g.children.length)return;this.root.add(g);f.cells.push({g,rest,pls,mats:[mf,mb],meshes:g.children.slice(),geos,...extra})};
    fds.forEach((fd,fi)=>{const f={bone:n,fd,M:new T.Matrix4(),cells:[],fi},mine=subs(t=>IS.lab[t]===fi);fd.cells.forEach(cell=>mk(f,cell.map(([kk,s])=>restPl(kk,s)),mine));list.push(f)});
    IS.islands.forEach(o=>{const set=new Set(o.tris),geos=subs(t=>set.has(t));fds[o.from].cells.forEach(cell=>mk(list[o.to],cell.map(([kk,s])=>restPl(kk,s)),geos,{island:1}))});
    const nt=M.I.length/3;
@@ -4557,7 +4557,7 @@ const {useState,useEffect,useRef}=React;const html=htm.bind(React.createElement)
 const VIEWS=[['ap','AP'],['lat','Lateral'],['post','Posterior'],['obl','Oblique'],['axial','Axial'],['three','3/4'],['whole','Whole spine']];
 function App(){
  const host=useRef(),eng=useRef(),dr=useRef(.7);
- const [open,setOpen]=useState(()=>window.innerWidth>700),[reg,setReg]=useState(2),[sys,setSys]=useState(0),[ty,setTy]=useState('N'),[lv,setLv]=useState(null),[d,setD]=useState(.7),[play,setPlay]=useState(false);
+ const [open,setOpen]=useState(()=>window.innerWidth>700&&window.innerHeight>560),[reg,setReg]=useState(2),[sys,setSys]=useState(0),[ty,setTy]=useState('N'),[lv,setLv]=useState(null),[d,setD]=useState(.7),[play,setPlay]=useState(false);
  const [tg,setTg]=useState({labels:false,xray:false,lig:true,cord:true,force:true,cols:false}),xr0=useRef(null),[sel,setSel]=useState(null),[err,setErr]=useState(false);
  const XRK=['lig','cord','force','cols'],setXr=on=>{if(on){xr0.current=Object.fromEntries(XRK.map(k=>[k,tg[k]]));setTg({...tg,xray:true,...Object.fromEntries(XRK.map(k=>[k,false]))})}else{setTg({...tg,xray:false,...(xr0.current||{})});xr0.current=null}};
  dr.current=d;
