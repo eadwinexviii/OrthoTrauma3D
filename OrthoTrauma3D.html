@@ -382,6 +382,17 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-
 @media(max-width:420px){#spine-root .legend{display:none}}
 #spine-root .tabs.t3{grid-template-columns:repeat(3,minmax(0,1fr))}
 #spine-root .tabs.t4{grid-template-columns:repeat(4,minmax(0,1fr))}
+#wrist-root .seg2{display:grid;grid-template-columns:1fr 1fr;gap:3px;background:#0f1a30;border:1px solid var(--ln);border-radius:10px;padding:3px;margin:2px 0 12px}
+#wrist-root .seg2 button{border:0;background:none;border-radius:7px;min-height:38px;cursor:pointer;color:var(--mu);font-weight:800;font-size:14px}
+#wrist-root .seg2 button.on{background:#1e2c4a;color:var(--ink);box-shadow:inset 0 0 0 1px #2c3d63;cursor:default}
+#wrist-root .sysg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:#0f1a30;border:1px solid var(--ln);border-radius:10px;padding:3px}
+#wrist-root .sysg button{border:0;background:none;border-radius:7px;min-height:36px;cursor:pointer;color:var(--mu);font-weight:700;font-size:12.5px;line-height:1.15;padding:4px 3px}
+#wrist-root .sysg button.on{background:#1e2c4a;color:var(--ink);box-shadow:inset 0 0 0 1px #2c3d63;cursor:default}
+#wrist-root .seg2 button:focus-visible,#wrist-root .sysg button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+#wrist-root .panel .aog .opt b{font-size:12.5px;font-variant-numeric:tabular-nums}
+#wrist-root .fp .pill.p-am{background:#3a2a0c;color:#fcd34d;margin-top:2px}
+#wrist-root .fp .pill.p-cy{background:#0c2f3a;color:#67e8f9;margin-top:2px}
+#wrist-root table.rp.lim td{white-space:normal;color:var(--ink)}
 #spine-root .tabs.t4 button{font-size:12px;min-height:38px;line-height:1.15;padding:3px 4px}
 #spine-root .tabs.t3 button{font-size:12.5px;min-height:36px}
 #spine-root .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -2993,6 +3004,36 @@ const T=THREE,deg=Math.PI/180;
 const V=(x,y,z)=>new T.Vector3(x,y,z),VA=a=>new T.Vector3(a[0],a[1],a[2]);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 const MS=window.WMESH,LM=window.WLM,FX=window.WFX;
+/* hand geometry helpers (plain arrays so they run in Node and the browser) */
+const HK=(()=>{
+ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],len=a=>Math.hypot(a[0],a[1],a[2]),nrm=a=>{const l=len(a)||1;return [a[0]/l,a[1]/l,a[2]/l]};
+ const KEY=nm=>{const m=nm.match(/^(Metacarpal|Proximal Phalanx|Middle Phalanx|Distal Phalanx) (\d)$/);return ({'Metacarpal':'MC','Proximal Phalanx':'PP','Middle Phalanx':'MP','Distal Phalanx':'DP'})[m[1]]+m[2]};
+ const RAYS={1:['MC1','PP1','DP1'],2:['MC2','PP2','MP2','DP2'],3:['MC3','PP3','MP3','DP3'],4:['MC4','PP4','MP4','DP4'],5:['MC5','PP5','MP5','DP5']};
+ const CARPOF={MC1:'Trapezium',MC2:'Trapezoid',MC3:'Capitate',MC4:'Hamate',MC5:'Hamate'};
+ /* principal axis by power iteration on the covariance */
+ function pca(P){const n=P.length/3;let c=[0,0,0];for(let i=0;i<n;i++){c[0]+=P[i*3];c[1]+=P[i*3+1];c[2]+=P[i*3+2]}c=mul(c,1/n);
+  const C=[[0,0,0],[0,0,0],[0,0,0]];for(let i=0;i<n;i++){const d=[P[i*3]-c[0],P[i*3+1]-c[1],P[i*3+2]-c[2]];for(let a=0;a<3;a++)for(let b=0;b<3;b++)C[a][b]+=d[a]*d[b]}
+  let v=[.3,1,.2];for(let k=0;k<60;k++){v=nrm([dot(C[0],v),dot(C[1],v),dot(C[2],v)])}return {c,v}}
+ /* frame of one bone: a = base→head, d = dorsal, r = radial (d×a for a right hand) */
+ function frame(key,P,prevC,thumb){let {c,v}=pca(P);if(dot(sub(c,prevC),v)<0)v=mul(v,-1);
+  const n=P.length/3,proj=a=>{let lo=1e9,hi=-1e9;for(let i=0;i<n;i++){const t=(P[i*3]-c[0])*a[0]+(P[i*3+1]-c[1])*a[1]+(P[i*3+2]-c[2])*a[2];if(t<lo)lo=t;if(t>hi)hi=t}return [lo,hi]};
+  const ends=a=>{const [lo,hi]=proj(a),L=hi-lo;let b=[0,0,0],h=[0,0,0],nb=0,nh=0;for(let i=0;i<n;i++){const p=[P[i*3],P[i*3+1],P[i*3+2]],t=dot(sub(p,c),a);if(t<lo+.14*L){b=add(b,p);nb++}else if(t>hi-.14*L){h=add(h,p);nh++}}return [mul(b,1/nb),mul(h,1/nh)]};
+  let [b,h]=ends(v);let a=nrm(sub(h,b));[b,h]=ends(a);a=nrm(sub(h,b));
+  const [lo,hi]=proj(a),base=add(c,mul(a,lo)),head=add(c,mul(a,hi)),L=hi-lo;
+  /* the base/head points sit on the axis line through the centroid */
+  const want=thumb?[.85,0,-.5]:[0,0,-1];let d=nrm(sub(want,mul(a,dot(want,a))));const r=crs(d,a);
+  /* half sizes along d and r at mid-shaft, base (t 3–12%) and head (t 85–94%), measured from the axis */
+  const sz=(t0,t1)=>{let dp=0,dn=0,rp=0,rn=0;for(let i=0;i<n;i++){const q=[P[i*3]-base[0],P[i*3+1]-base[1],P[i*3+2]-base[2]],t=dot(q,a)/L;if(t>t0&&t<t1){const x=dot(q,d),y=dot(q,r);if(x>dp)dp=x;if(-x>dn)dn=-x;if(y>rp)rp=y;if(-y>rn)rn=-y}}return {dp,dn,rp,rn}};
+  const M=sz(.35,.65),Bs=sz(.03,.12),Hs=sz(.85,.94);
+  return {key,base,head,a,d,r,L,c,wd:Math.max(M.dp,M.dn),wr:Math.max(M.rp,M.rn),B:Bs,H:Hs,M}}
+ /* surface probe: vertex of P that lies furthest along dir from point o, staying near the ray */
+ function probe(P,o,dir,k){dir=nrm(dir);k=k==null?.6:k;let best=-1e9,bp=null;const n=P.length/3;
+  for(let i=0;i<n;i++){const q=[P[i*3]-o[0],P[i*3+1]-o[1],P[i*3+2]-o[2]],t=dot(q,dir);if(t<=0)continue;const perp=len(sub(q,mul(dir,t))),s=t-k*perp*perp/Math.max(t,1);if(s>best){best=s;bp=[P[i*3],P[i*3+1],P[i*3+2]]}}return bp}
+ /* local → world helpers for a frame */
+ const W=(F,u)=>add(add(add(F.base,mul(F.a,u[0]*F.L)),mul(F.d,u[1])),mul(F.r,u[2]));      // u = [t (0 base … 1 head), dorsal mm, radial mm]
+ const Wd=(F,n)=>nrm(add(add(mul(F.a,n[0]),mul(F.d,n[1])),mul(F.r,n[2])));                  // direction in (axis, dorsal, radial)
+ return {sub,add,mul,dot,crs,len,nrm,KEY,RAYS,CARPOF,pca,frame,probe,W,Wd}})();
 const dec=(s,A)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new A(u.buffer)};
 const IVORY=new T.Color('#EFE6D3'),IVORY2=new T.Color('#E2D9C6'),CRIM=new T.Color('#D0021B');
 const CARP=['Scaphoid','Lunate','Triquetrum','Pisiform','Capitate','Hamate','Trapezium','Trapezoid'];
@@ -3016,6 +3057,118 @@ const CART={};['Radius','Ulna','Scaphoid','Lunate','Triquetrum'].forEach(k=>{CAR
 
 /* ---------- fracture planes, sections and caps ---------- */
 const PLS={};for(const k in FX.PL){const [n,p]=FX.PL[k];PLS[k]={n:VA(n).normalize(),p:VA(p)}}
+/* ---------- hand bones: per-bone meshes, local frames, plane / motion / surface helpers ---------- */
+const HB=[],HF={},RAYOF={};
+{const g=GEO.Hand,P=g.attributes.position.array,ix=g.index.array,n=P.length/3,B=g.userData.B,
+  parts=MS.parts.map(([o,nm],i)=>[o,MS.parts[i+1]?MS.parts[i+1][0]:n,nm]),tri=parts.map(()=>[]);
+ for(let t=0;t<ix.length;t+=3){const v=ix[t];let pi=0;for(let i=1;i<parts.length;i++)if(v>=parts[i][0])pi=i;const o=parts[pi][0];tri[pi].push(ix[t]-o,ix[t+1]-o,ix[t+2]-o)}
+ parts.forEach(([o,e,nm],pi)=>{const k=HK.KEY(nm);HB.push(k);const gg=new T.BufferGeometry();gg.setAttribute('position',new T.BufferAttribute(P.slice(o*3,e*3),3));gg.setIndex(tri[pi]);gg.computeVertexNormals();
+  const b=B.slice(o*3,e*3);gg.setAttribute('color',new T.BufferAttribute(b.slice(),3));gg.userData={key:k,nm,B:b,band:new Float32Array(e-o),cart:null};GEO[k]=gg});
+ for(const r in HK.RAYS){const ch=HK.RAYS[r];ch.forEach((k,i)=>{RAYOF[k]=[+r,i];const prev=i===0?LM['c_'+HK.CARPOF[k]]:HF[ch[i-1]].c;HF[k]=HK.frame(k,GEO[k].attributes.position.array,prev,r==='1')})}}
+const isH=b=>!!HF[b];
+const FING=['','thumb','index finger','middle finger','ring finger','little finger'];
+const HNAME=k=>({MC:'Metacarpal',PP:'Proximal phalanx',MP:'Middle phalanx',DP:'Distal phalanx'})[k.slice(0,2)]+' — '+FING[+k[2]];
+const HW=(k,u)=>VA(HK.W(HF[k],u)),HD=(k,n)=>VA(HK.Wd(HF[k],n));
+/* plane in a bone frame: n = [axis, dorsal, radial] components, u = [t (0 base … 1 head), dorsal mm, radial mm] */
+let hpN=0;const HP=(k,n,u)=>{const id='h'+(hpN++);PLS[id]={n:HD(k,n),p:HW(k,u)};return id};
+/* motion in a bone frame: pivot u, rotations [[axis (a,d,r), deg]], translation [axial, dorsal, radial] mm */
+const HM=(k,piv,rots,tr)=>{const F=HF[k],t=tr||[0,0,0];return {piv:HK.W(F,piv),rots:(rots||[]).map(([n,g])=>[HK.Wd(F,n),g]),tr:HK.add(HK.add(HK.mul(F.a,t[0]),HK.mul(F.d,t[1])),HK.mul(F.r,t[2]))}};
+/* translation that brings point p to point q (world), as a motion */
+const HMT=(p,q)=>({piv:[0,0,0],rots:[],tr:[q.x-p.x,q.y-p.y,q.z-p.z]});
+/* surface point of a hand bone: probe outward from the axis point at t along a local direction */
+const HS=(k,t,dir,off)=>{const F=HF[k],o=HK.W(F,[t,0,0]),dw=HK.Wd(F,dir),p=HK.probe(GEO[k].attributes.position.array,o,dw,.8);return VA(HK.add(p,HK.mul(dw,off||0)))};
+/* surface point of a forearm or carpal bone probed from a point inside it along a world direction */
+const GS=(geoKey,o,dir,off)=>{o=o.toArray?o.toArray():o;const dw=HK.nrm(dir),p=HK.probe(GEO[geoKey].attributes.position.array,o,dw,.8);return VA(HK.add(p,HK.mul(dw,off||0)))};
+/* axis point of the radius or ulna shaft at height y */
+const AX=(geoKey,y)=>{const P=GEO[geoKey].attributes.position.array;let x=0,z=0,n=0;for(let i=0;i<P.length;i+=3)if(Math.abs(P[i+1]-y)<1.5){x+=P[i];z+=P[i+2];n++}return [x/n,y,z/n]};
+/* fraction of the articular depth (dorsal–volar) taken by a lip fragment → plane point offset; side +1 dorsal lip, −1 volar lip */
+const LIP=(k,frac,side,tilt)=>{const F=HF[k],W=(F.B.dp+F.B.dn)/2,mid=(F.B.dp-F.B.dn)/2,c=mid+side*(W-2*W*frac),th=tilt==null?.5:tilt,n=[-th,side*Math.sqrt(1-th*th),0],t0=.06,da=t0*F.L,dp=c+side*(th*da)/Math.sqrt(1-th*th);
+ return HP(k,n,[t0,dp,0])};
+const NOT=cell=>cell.map((x,i)=>cell.slice(0,i).concat([[x[0],-x[1]]]));
+/* ---------- ligaments of the forearm, wrist and hand (rest positions; each end rides on its bone) ---------- */
+const LIGC={ok:new T.Color('#22d3ee'),str:new T.Color('#f59e0b'),torn:new T.Color('#ef4444')};
+const LIGINFO={
+ CB:['Interosseous membrane — central band','Strongest part of the interosseous membrane. Its fibres run distally and ulnarly from the radius to the ulna, passing load from the radius to the ulna and stopping the radius migrating proximally (torn in the Essex-Lopresti injury).'],
+ DOB:['Interosseous membrane — distal oblique bundle','Thickening of the distal membrane from the distal ulna to the lower rim of the sigmoid notch. A secondary stabiliser of the distal radioulnar joint (DRUJ).'],
+ DRUL:['Dorsal radioulnar ligament','Dorsal margin of the triangular fibrocartilage complex (TFCC), from the dorsal rim of the sigmoid notch to the ulnar fovea and styloid. A primary DRUJ stabiliser.'],
+ VRUL:['Palmar radioulnar ligament','Palmar margin of the TFCC, from the volar rim of the sigmoid notch to the ulnar fovea. A primary DRUJ stabiliser; the ulnocarpal ligaments arise from it.'],
+ TFCC:['Triangular fibrocartilage (articular disc)','Cushions the ulnocarpal joint, from the distal edge of the sigmoid notch to the ulnar fovea and styloid base. A displaced ulnar styloid base fracture can detach it and destabilise the DRUJ.'],
+ UL:['Ulnolunate ligament','Volar ulnocarpal ligament from the palmar radioulnar ligament to the lunate.'],
+ UT:['Ulnotriquetral ligament','Volar ulnocarpal ligament from the palmar radioulnar ligament to the triquetrum.'],
+ UC:['Ulnocapitate ligament','From the ulnar fovea to the capitate; joins the RSC to form the arcuate (deltoid) ligament.'],
+ RSC:['Radioscaphocapitate ligament','From the radial styloid across the waist of the scaphoid, like a sling, to the capitate. Avulsed with the styloid in radiocarpal fracture-dislocations.'],
+ LRL:['Long radiolunate ligament','From the volar rim of the radius to the lunate. The gap between it and the RSC (space of Poirier) is the weak point through which perilunate dislocations occur.'],
+ SRL:['Short radiolunate ligament','From the volar rim of the lunate fossa to the lunate. It anchors at the volar-ulnar "critical corner", so a volar rim fragment carries the carpus with it.'],
+ DRC:['Dorsal radiocarpal ligament','From the dorsal rim of the radius, via the lunate, to the triquetrum. Restrains ulnar translation of the carpus.'],
+ DIC:['Dorsal intercarpal ligament','From the triquetrum to the dorsal scaphoid and trapezoid. With the dorsal radiocarpal ligament it forms a sideways V that steadies the scaphoid and lunate.'],
+ SLIL:['Scapholunate interosseous ligament','C-shaped; the dorsal part is the strongest. A tear causes scapholunate dissociation (a gap over 3 mm, the "Terry Thomas" sign) and DISI.'],
+ LTIL:['Lunotriquetral interosseous ligament','The volar part is the strongest. A tear leads to VISI.'],
+ STT:['Scaphotrapeziotrapezoid ligament','Steadies the distal pole of the scaphoid.'],
+ SC:['Scaphocapitate ligament','Ties the distal scaphoid to the capitate.'],
+ TC:['Triquetrocapitate ligament','Ulnar arm of the arcuate ligament across the midcarpal joint.'],
+ PH:['Pisohamate ligament','Continuation of flexor carpi ulnaris from the pisiform to the hook of the hamate; the floor of Guyon\'s canal.'],
+ PM:['Pisometacarpal ligament','Continuation of flexor carpi ulnaris to the base of the little finger metacarpal.'],
+ TCL:['Transverse carpal ligament (flexor retinaculum)','Roof of the carpal tunnel, from the scaphoid tubercle and trapezium ridge to the pisiform and hook of the hamate.'],
+ AOL:['Anterior oblique ("beak") ligament','From the trapezium to the volar-ulnar beak of the thumb metacarpal. It holds the Bennett fragment in place while the rest of the metacarpal is pulled away.'],
+ DRL:['Dorsoradial ligament','Thick dorsal stabiliser of the thumb carpometacarpal (CMC) joint and the main restraint to dorsal dislocation.'],
+ CMC:['Dorsal carpometacarpal ligament','Binds a metacarpal base to the distal carpal row. The index and middle CMC joints barely move; the ring and little CMC joints flex and extend about 15–25°.'],
+ IMC:['Intermetacarpal ligament','Joins neighbouring metacarpal bases. It holds the radial base fragment of a reverse Bennett fracture against the ring metacarpal.'],
+ RCL:['Radial collateral ligament','Proper collateral ligament from the dorsal recess of the head to the volar base of the next bone. Collaterals of the finger MCP joints are tight in flexion, which is why hands are splinted with the MCP joints flexed.'],
+ UCL:['Ulnar collateral ligament','Proper collateral ligament from the dorsal recess of the head to the volar base of the next bone. Collaterals of the finger MCP joints are tight in flexion, which is why hands are splinted with the MCP joints flexed.'],
+ VP:['Volar plate','Thick fibrocartilage on the palmar side of the joint that stops hyperextension. It is firmly attached to the base of the more distal bone, where it avulses in dorsal PIP dislocations.'],
+ DTML:['Deep transverse metacarpal ligament','Joins the volar plates of neighbouring finger MCP joints. It limits shortening of isolated middle and ring metacarpal fractures.'],
+ TUCL:['Thumb MCP ulnar collateral ligament','Resists radial (valgus) stress during pinch; torn in skier\'s (gamekeeper\'s) thumb. If its torn end flips outside the adductor aponeurosis (Stener lesion) it cannot heal without surgery.'],
+ TERM:['Terminal extensor tendon','Inserts on the dorsal base of the distal phalanx. Rupture or bony avulsion of this insertion causes a mallet finger.'],
+ FDP:['Flexor digitorum profundus tendon','Inserts on the volar base of the distal phalanx. Its avulsion (jersey finger) leaves the fingertip unable to flex.'],
+ ADD:['Adductor aponeurosis','Sheet from adductor pollicis over the ulnar side of the thumb MCP joint. In a Stener lesion the torn ligament end lies on top of it.']};
+const JNM={MCP:'MCP joint',PIP:'PIP joint',DIP:'DIP joint',IP:'IP joint'};
+const LIGDEF=[];
+{const L=LIGDEF,c=k=>LM['c_'+k],ad=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+ const add=(id,kind,A,B,o)=>{L.push(Object.assign({id,kind,A,B,shape:'c',r:1,grp:'wrist'},o||{}))};
+ const Z=V(0,0,1),Zd=V(0,0,-1),Y=V(0,1,0);
+ /* forearm and DRUJ */
+ const rx=[1,0,0],toU=HK.nrm([-26,0,8]),toR=HK.nrm([26,0,-8]);
+ add('DOB','DOB',{b:'U',p:GS('Ulna',AX('Ulna',-50),toR,.2)},{b:'R',p:GS('Radius',AX('Radius',-15),toU,.2)},{shape:'b',w:3.5,t:.6,nrm:Z,grp:'forearm'});
+ [[-83,-64],[-75,-56]].forEach(([yr,yu],i)=>add('CB'+(i+1),'CB',{b:'R',p:GS('Radius',AX('Radius',yr),toU,.2)},{b:'U',p:GS('Ulna',AX('Ulna',yu),toR,.2)},{shape:'b',w:4,t:.6,nrm:Z,grp:'forearm'}));
+ const sg=LM.sig,inR=ad(sg,[3,0,0]);
+ add('DRUL','DRUL',{b:'R',p:GS('Radius',inR,[-.4,0,-1],.2)},{b:'U',p:GS('Ulna',[-25,-8,4],[-.2,.7,-.7],.3)},{r:1.2,grp:'forearm'});
+ add('VRUL','VRUL',{b:'R',p:GS('Radius',inR,[-.4,0,1],.2)},{b:'U',p:GS('Ulna',[-25,-8,4],[-.2,.7,.7],.3)},{r:1.2,grp:'forearm'});
+ add('TFCC','TFCC',{b:'R',p:GS('Radius',[-10,-3,1.5],[-1,.4,0],.2)},{b:'U',p:GS('Ulna',[-24,-6,3],[-.5,1,0],.2)},{shape:'b',w:7,t:1.6,nrm:Y,grp:'forearm'});
+ /* ulnocarpal */
+ const uo=GS('Ulna',[-22,-5,4],[.2,.5,1],.6);
+ add('UL','UL',{b:'U',p:uo},{b:'Lunate',p:GS('Lunate',c('Lunate'),[-.3,0,1],.3)},{shape:'b',w:3,t:1,nrm:Z});
+ add('UT','UT',{b:'U',p:uo.clone().add(V(-1.5,0,0))},{b:'Triquetrum',p:GS('Triquetrum',c('Triquetrum'),[0,0,1],.3)},{shape:'b',w:3,t:1,nrm:Z});
+ add('UC','UC',{b:'U',p:GS('Ulna',[-24,-6,4],[0,.6,1],.5)},{b:'Capitate',p:GS('Capitate',ad(c('Capitate'),[0,-3,0]),[-.2,0,1],.3)},{via:{b:'Lunate',p:GS('Lunate',c('Lunate'),[-.5,.3,1],1.6)},shape:'b',w:3,t:1,nrm:Z});
+ /* radiocarpal */
+ add('RSC','RSC',{b:'R',p:GS('Radius',ad(LM.sty,[-3,-3,0]),[.2,0,1],.3)},{b:'Capitate',p:GS('Capitate',ad(c('Capitate'),[0,-3,0]),[.2,0,1],.3)},{via:{b:'Scaphoid',p:GS('Scaphoid',c('Scaphoid'),[0,0,1],1.3)},shape:'b',w:4,t:1.1,nrm:Z});
+ add('LRL','LRL',{b:'R',p:GS('Radius',[2,-2,4],[0,.2,1],.3)},{b:'Lunate',p:GS('Lunate',c('Lunate'),[.3,0,1],.3)},{shape:'b',w:4,t:1.1,nrm:Z});
+ add('SRL','SRL',{b:'R',p:GS('Radius',[-8,-3,8],[0,.2,1],.3)},{b:'Lunate',p:GS('Lunate',ad(c('Lunate'),[0,-2,0]),[0,0,1],.3)},{shape:'b',w:3.5,t:1.1,nrm:Z});
+ add('DRC','DRC',{b:'R',p:GS('Radius',[-3,-2,-6],[0,.3,-1],.3)},{b:'Triquetrum',p:GS('Triquetrum',c('Triquetrum'),[0,0,-1],.3)},{via:{b:'Lunate',p:GS('Lunate',c('Lunate'),[0,.2,-1],1)},shape:'b',w:3.5,t:1,nrm:Zd});
+ add('DIC','DIC',{b:'Triquetrum',p:GS('Triquetrum',ad(c('Triquetrum'),[0,2,0]),[0,0,-1],.3)},{b:'Scaphoid',p:GS('Scaphoid',ad(c('Scaphoid'),[1,3,0]),[0,0,-1],.3)},{via:{b:'Lunate',p:GS('Lunate',ad(c('Lunate'),[0,4,0]),[0,.3,-1],1)},shape:'b',w:3.5,t:1,nrm:Zd});
+ /* intercarpal */
+ add('SLIL','SLIL',{b:'Scaphoid',p:GS('Scaphoid',c('Scaphoid'),[-1,0,-.5],.2)},{b:'Lunate',p:GS('Lunate',c('Lunate'),[1,0,-.5],.2)},{shape:'b',w:4.5,t:1.4,nrm:Zd});
+ add('LTIL','LTIL',{b:'Lunate',p:GS('Lunate',c('Lunate'),[-1,0,.3],.2)},{b:'Triquetrum',p:GS('Triquetrum',c('Triquetrum'),[1,0,.3],.2)},{shape:'b',w:4,t:1.2,nrm:Z});
+ add('STT','STT',{b:'Scaphoid',p:GS('Scaphoid',ad(c('Scaphoid'),[3,6,2]),[.3,.5,1],.2)},{b:'Trapezium',p:GS('Trapezium',ad(c('Trapezium'),[-2,-4,0]),[0,0,1],.3)},{shape:'b',w:3.5,t:1,nrm:Z});
+ add('SC','SC',{b:'Scaphoid',p:GS('Scaphoid',ad(c('Scaphoid'),[0,5,1]),[-.6,.3,.8],.2)},{b:'Capitate',p:GS('Capitate',ad(c('Capitate'),[2,-2,0]),[.6,0,.8],.2)});
+ add('TC','TC',{b:'Triquetrum',p:GS('Triquetrum',c('Triquetrum'),[.3,.3,1],.2)},{b:'Capitate',p:GS('Capitate',ad(c('Capitate'),[0,-2,0]),[-.3,0,1],.3)});
+ const hook=GS('Hamate',ad(c('Hamate'),[0,0,5]),[.3,0,1],.2);
+ add('PH','PH',{b:'Pisiform',p:GS('Pisiform',c('Pisiform'),[.5,.6,0],.2)},{b:'Hamate',p:hook},{r:1.2});
+ add('PM','PM',{b:'Pisiform',p:GS('Pisiform',c('Pisiform'),[0,1,0],.2)},{b:'MC5',p:HS('MC5',.06,[0,-1,-.3],.2)},{r:1.2});
+ add('TCL','TCL',{b:'Trapezium',p:GS('Trapezium',c('Trapezium'),[0,0,1],.4)},{b:'Hamate',p:hook.clone().add(V(0,0,.4))},{shape:'b',w:13,t:1.2,nrm:Z,alpha:.38});
+ /* carpometacarpal */
+ const tz=c('Trapezium');
+ add('AOL','AOL',{b:'Trapezium',p:GS('Trapezium',ad(tz,[0,4,0]),[-.3,.3,1],.2)},{b:'MC1',p:HS('MC1',.05,[0,-.7,-.7],.2)},{r:1.2,grp:'hand'});
+ add('DRL','DRL',{b:'Trapezium',p:GS('Trapezium',ad(tz,[0,4,0]),[.8,.3,-.5],.2)},{b:'MC1',p:HS('MC1',.06,[0,.8,.6],.2)},{shape:'b',w:3.5,t:1.1,nrm:HD('MC1',[0,1,0]),grp:'hand'});
+ [['Trapezoid','MC2',[0,0,0]],['Capitate','MC3',[0,3,0]],['Hamate','MC4',[2,2,0]],['Hamate','MC5',[-3,2,0]]].forEach(([cb,mc,o])=>add('CMC'+mc[2],'CMC',{b:cb,p:GS(cb,ad(c(cb),o),[0,.5,-1],.2)},{b:mc,p:HS(mc,.05,[0,1,0],.2)},{grp:'hand'}));
+ [2,3,4].forEach(n=>add('IMC'+n+(n+1),'IMC',{b:'MC'+n,p:HS('MC'+n,.08,[0,.6,-1],.2)},{b:'MC'+(n+1),p:HS('MC'+(n+1),.08,[0,.6,1],.2)},{grp:'hand'}));
+ /* finger and thumb joints: radial and ulnar collaterals plus the volar plate */
+ const joint=(pr,ds,jn,sz)=>{[['RCL',1],['UCL',-1]].forEach(([k,g])=>add(jn+'_'+k,(jn==='MCP1'&&k==='UCL')?'TUCL':k,{b:pr,p:HS(pr,.86,[0,.35,g],.1)},{b:ds,p:HS(ds,.1,[0,-.35,g],.1)},{r:sz.r,grp:'hand',jn}));
+  add(jn+'_VP','VP',{b:pr,p:HS(pr,.84,[0,-1,0],.2)},{b:ds,p:HS(ds,.05,[0,-1,0],.2)},{shape:'b',w:sz.w,t:.6,nrm:HD(pr,[0,-1,0]),grp:'hand',jn})};
+ joint('MC1','PP1','MCP1',{r:1.3,w:5});joint('PP1','DP1','IP1',{r:.9,w:4});
+ [2,3,4,5].forEach(n=>{joint('MC'+n,'PP'+n,'MCP'+n,{r:1.1,w:5});joint('PP'+n,'MP'+n,'PIP'+n,{r:.9,w:4});joint('MP'+n,'DP'+n,'DIP'+n,{r:.7,w:3.2})});
+ [2,3,4].forEach(n=>add('DTML'+n+(n+1),'DTML',{b:'MC'+n,p:HS('MC'+n,.9,[0,-.6,-1],.2)},{b:'MC'+(n+1),p:HS('MC'+(n+1),.9,[0,-.6,1],.2)},{shape:'b',w:3.5,t:.8,nrm:HD('MC3',[0,-1,0]),grp:'hand'}));
+}
+const LIGNAME=L=>{const I=LIGINFO[L.kind];if(L.jn){const m=L.jn.match(/^([A-Z]+)(\d)$/);return I[0]+' — '+JNM[m[1]]+', '+FING[+m[2]]}return I[0]};
 const restPl=(k,s)=>new T.Plane().setFromNormalAndCoplanarPoint(PLS[k].n.clone().multiplyScalar(s),PLS[k].p);
 const inCell=(v,cell)=>cell.every(([k,s])=>s*(PLS[k].n.x*(v.x-PLS[k].p.x)+PLS[k].n.y*(v.y-PLS[k].p.y)+PLS[k].n.z*(v.z-PLS[k].p.z))>=-1e-6);
 function sectionLoops(g,n,p){
@@ -3206,8 +3359,262 @@ function zoneR(p){if(p.y<-34)return 'rshaft';if(p.distanceTo(VA(LM.lister))<4)re
  if(p.y>-6){if(p.x>LM.xr)return 'sfossa';return 'lfossa'}return 'meta'}
 function zoneU(p){if(p.distanceTo(VA(LM.ust))<5.5)return 'ustyloid';if(p.y>-22)return 'uhead';return 'ushaft'}
 
+/* ---------- hand fracture types (generated lazily from the bone frames) ---------- */
+const HTY={},HVIEW={h34:1,hpa:1,hvol:1,hlat:1,hobl:1,hwhole:1};const H=(k,o)=>{HTY[k]=o};
+/* pivot given in world space, axes and translation in the bone frame */
+const HMW=(k,pw,rots,tr)=>{const m=HM(k,[0,0,0],rots,tr);m.piv=pw;return m};
+const JC=(k,t)=>HK.W(HF[k],[t==null?.95:t,0,0]);                       // joint centre ≈ axis point inside the head
+const two=(k,pl,mv,pn,dn)=>[{id:'prox',bone:k,nm:pn||'Proximal fragment',cells:[[[pl,-1]]],main:true},{id:'dist',bone:k,nm:dn||'Distal fragment',cells:[[[pl,1]]],main:false,mv,dist:true}];
+const whole=(k,nm,mv)=>({id:'w'+k,bone:k,nm,cells:[[]],main:false,whole:true,mv,dist:true});
+const VPATH=(pts)=>pts.map(([k,t,off])=>[k,HS(k,t,[0,-1,0],off)]);    // volar path along the finger
+const DPATH=(pts)=>pts.map(([k,t,off])=>[k,HS(k,t,[0,1,0],off)]);     // dorsal path
+const FDP4=()=>VPATH([['MC4',.5,1.6],['MC4',.95,1.6],['PP4',.5,1.3],['PP4',.95,1.3],['MP4',.5,1.1],['DP4',.12,.3]]);
+const TERM3=()=>DPATH([['MP3',.45,.8],['MP3',.92,.9],['DP3',.05,.2]]);
+const THUMB='MC1',G_O="Green & O'Brien";
+/* ----- thumb metacarpal base ----- */
+H('bennett',{vw:[.38,-.05,1],t:'Bennett fracture',sh:'Bennett',line:G_O+' I · AO/OTA 77.1.1B',cls:[[G_O,'I — simple intra-articular'],['AO/OTA','77.1.1B — thumb metacarpal base, partial articular']],focus:'MC1',ft:.25,span:62,view:'h34',
+ d:'Two-part intra-articular fracture-subluxation of the thumb metacarpal base. A volar-ulnar "beak" fragment stays attached to the trapezium by the anterior oblique ligament while the rest of the metacarpal subluxes out of the carpometacarpal (CMC) joint.',
+ mech:'Axial load on a partly flexed thumb (punch, fall). Abductor pollicis longus pulls the shaft proximally, radially and dorsally; adductor pollicis adducts the distal shaft.',
+ rad:['Small volar-ulnar base fragment still aligned with the trapezium','Shaft subluxed radially, dorsally and proximally out of the CMC joint','Best seen on a true lateral (Robert or Bett view) of the thumb CMC joint','Articular step or gap at the CMC joint'],
+ tx:'Closed reduction (traction, abduction and pronation with pressure on the base) and percutaneous K-wires; open reduction and screw fixation for larger fragments or a residual step over 1–2 mm.',
+ cx:'Post-traumatic CMC arthritis with a residual step; loss of reduction in a cast because the deforming forces persist.',
+ gen:()=>{const k=THUMB,pl=HP(k,[-.35,-.65,-.68],[.09,-2,-2.6]),beak=[[pl,1]];
+  return {frags:[{id:'beak',bone:k,nm:'Volar-ulnar (Bennett) fragment — held by the beak ligament',cells:[beak],main:false},{id:'shaft',bone:k,nm:'Metacarpal shaft (subluxed)',cells:NOT(beak),main:true,mv:HM(k,[.15,0,0],[[[0,1,0],-12]],[-3,1.5,2]),dist:true}]}}});
+H('rolando',{vw:[.38,-.05,1],t:'Rolando fracture',sh:'Rolando',line:G_O+' II · AO/OTA 77.1.1C',cls:[[G_O,'II — comminuted intra-articular'],['AO/OTA','77.1.1C — thumb metacarpal base, complete articular']],focus:'MC1',ft:.25,span:62,view:'h34',
+ d:'Intra-articular fracture of the thumb metacarpal base in a T or Y shape (or more comminuted): the base splits into volar-ulnar and dorsal-radial pieces and the shaft is driven between them.',
+ mech:'Higher-energy axial load than a Bennett fracture.',
+ rad:['T- or Y-shaped split of the base with three or more fragments','Shaft impacted between the separated base fragments','CT helps to plan fixation'],
+ tx:'Open reduction and plate or screw fixation when the fragments are large; external fixation or traction for severe comminution.',
+ cx:'Worse prognosis than a Bennett fracture — CMC arthritis and stiffness.',
+ gen:()=>{const k=THUMB,T_=HP(k,[1,0,0],[.24,0,0]),S_=HP(k,[0,.69,.72],[.1,0,0]);
+  return {frags:[{id:'vu',bone:k,nm:'Volar-ulnar base fragment',cells:[[[T_,-1],[S_,-1]]],main:false,mv:HM(k,[.1,-3,-3],[[[1,0,0],-4]],[-.4,-1,-1.2])},
+   {id:'dr',bone:k,nm:'Dorsal-radial base fragment',cells:[[[T_,-1],[S_,1]]],main:false,mv:HM(k,[.1,3,3],[[[1,0,0],5]],[-.8,1.5,1.8])},
+   {id:'shaft',bone:k,nm:'Shaft (impacted between the base fragments)',cells:[[[T_,1]]],main:false,mv:HM(k,[.24,0,0],[[[0,1,0],-8]],[-2.4,.8,.6]),dist:true}]}}});
+H('epiT',{t:'Transverse epibasal fracture',sh:'Epibasal (transverse)',line:G_O+' IIIA · AO/OTA 77.1.1A',cls:[[G_O,'IIIA — extra-articular, transverse'],['AO/OTA','77.1.1A — thumb metacarpal base, extra-articular']],focus:'MC1',ft:.3,span:66,view:'hlat',
+ d:'Extra-articular transverse fracture just distal to the thumb CMC joint. The joint surface is intact.',
+ mech:'Bending force; the distal fragment is pulled into flexion and adduction by the thenar muscles and adductor pollicis (apex dorsal-radial angulation).',
+ rad:['Transverse line about 1 cm from the joint, sparing it','Apex dorsal-radial angulation'],
+ tx:'Closed reduction and thumb spica cast; up to about 20–30° of angulation is tolerated because the CMC joint is very mobile. K-wires if unstable.',cx:'Malunion with loss of thumb abduction if angulation is large.',
+ lim:[['Angulation','≈ 20–30° accepted (mobile CMC joint)']],
+ gen:()=>{const k=THUMB,F=HF[k],pl=HP(k,[1,0,0],[.27,0,0]);return {frags:two(k,pl,HM(k,[.27,-F.M.dn,0],[[[0,0,1],22],[[0,1,0],-8]],[-.6,0,0]),'Base fragment (stays in the CMC joint)','Shaft (flexed and adducted)')}}});
+H('epiO',{t:'Oblique epibasal fracture',sh:'Epibasal (oblique)',line:G_O+' IIIB · AO/OTA 77.1.1A',cls:[[G_O,'IIIB — extra-articular, oblique'],['AO/OTA','77.1.1A — thumb metacarpal base, extra-articular']],focus:'MC1',ft:.3,span:66,view:'hpa',
+ d:'Extra-articular oblique fracture of the thumb metacarpal base ("pseudo-Bennett"): it can look like a Bennett fracture but does not enter the CMC joint.',
+ mech:'Bending and shear; the shaft slides proximally along the oblique line and flexes.',
+ rad:['Oblique line that stays outside the CMC joint','Shortening along the fracture'],
+ tx:'Closed reduction and spica cast if stable; percutaneous pinning when it slides.',cx:'Shortening and adduction malunion.',
+ gen:()=>{const k=THUMB,F=HF[k],pl=HP(k,[.75,0,-.66],[.28,0,0]);return {frags:two(k,pl,HM(k,[.28,-F.M.dn,0],[[[0,0,1],16],[[0,1,0],-6]],[-1.4,0,-1.5]),'Base fragment','Shaft (slides along the oblique line)')}}});
+/* ----- thumb MCP ulnar collateral ligament ----- */
+const TPIV=()=>HK.W(HF.MC1,[.97,0,HF.MC1.H.rp*.9]);
+H('ucl',{t:"Skier's (gamekeeper's) thumb",sh:'UCL tear',line:'Thumb MCP ulnar collateral ligament tear',cls:[['Injury','Complete UCL tear without fracture']],focus:'MC1',ft:.95,span:70,view:'hpa',
+ d:'Tear of the ulnar collateral ligament (UCL) of the thumb MCP joint, usually from its distal attachment on the proximal phalanx. The joint opens on the ulnar side under radial (valgus) stress.',
+ mech:'Forced radial deviation (abduction) of the thumb — a fall on a ski pole, or chronic stress in gamekeepers.',
+ rad:['Plain films often normal — look for a small avulsion fragment','Stress test: laxity over 30–35° or 15° more than the other side, with no firm end point, means a complete tear','Ultrasound or MRI shows a Stener lesion'],
+ tx:'Partial tears: thumb spica splint for about 6 weeks. Complete tears with a Stener lesion: surgical repair.',cx:'Chronic instability and weak pinch; MCP arthritis.',
+ lim:[['Stress laxity','> 30–35°, or > 15° more than the uninjured side'],['End point','No firm end point → complete tear']],
+ gen:()=>({frags:[whole('PP1','Proximal phalanx (deviated radially)',HMW('PP1',TPIV(),[[[0,1,0],32]]))],lig:{torn:['MCP1_UCL']}})});
+H('stener',{t:'Stener lesion',sh:'Stener lesion',line:'Complete thumb UCL tear with interposed adductor aponeurosis',cls:[['Injury','Complete UCL tear, ligament displaced outside the adductor aponeurosis']],focus:'MC1',ft:.95,span:70,view:'hpa',
+ d:'The torn end of the thumb UCL flips proximally and comes to lie on top of (superficial to) the adductor aponeurosis. The aponeurosis then sits between the ligament and its bony insertion, so the ligament cannot heal back in place.',
+ mech:'Complete UCL tear with marked radial deviation of the thumb.',
+ rad:['A palpable lump on the ulnar side of the MCP joint','Ultrasound or MRI: retracted "yo-yo on a string" ligament end proximal to the aponeurosis'],
+ tx:'Surgical repair (suture anchor) of the ligament to its insertion.',cx:'Untreated: chronic MCP instability and weak pinch.',
+ gen:()=>({frags:[whole('PP1','Proximal phalanx (deviated radially)',HMW('PP1',TPIV(),[[[0,1,0],36]]))],lig:{torn:['MCP1_UCL']},stener:true,
+  soft:[{id:'ADD',kind:'ADD',band:true,A:['PP1',HS('PP1',.16,[0,.25,-1],1.3)],B:['MC1',HS('MC1',.8,[0,1,-.5],1.3)],w:9,t:.5,alpha:.42}]})});
+H('uclAv',{t:"Bony skier's thumb",sh:'UCL bony avulsion',line:'AO/OTA 78.1.1.1B · avulsion of the thumb UCL insertion',cls:[['AO/OTA','78.1.1.1B — thumb proximal phalanx base, partial articular'],['Injury','Bony avulsion of the UCL insertion']],focus:'MC1',ft:.95,span:70,view:'hpa',
+ d:'The ulnar collateral ligament pulls off a fragment from the ulnar base of the thumb proximal phalanx instead of tearing.',
+ mech:'Forced radial deviation of the thumb.',
+ rad:['Small fragment at the ulnar base of the proximal phalanx','Check rotation and displacement of the fragment and the joint surface it carries'],
+ tx:'Undisplaced: splint for about 6 weeks. Displaced or rotated (over 2–3 mm) or a large articular piece: open reduction and fixation.',cx:'Nonunion of the fragment with persistent instability.',
+ gen:()=>{const k='PP1',F=HF[k],pl=HP(k,[-.45,0,-.9],[.1,0,-F.B.rn*.45]),cell=[[pl,1]];
+  return {frags:[{id:'av',bone:k,nm:'Avulsed ulnar base fragment (on the ligament)',cells:[cell],main:false,mv:HM(k,[.05,0,-F.B.rn],[[[0,1,0],-18]],[-1.6,.3,-1.4])},{id:'pp',bone:k,nm:'Proximal phalanx (deviated radially)',cells:NOT(cell),main:true,mv:HMW(k,TPIV(),[[[0,1,0],14]]),dist:true}]}}});
+/* ----- metacarpals ----- */
+H('mcHead',{t:'Metacarpal head fracture',sh:'Head (index)',line:'AO/OTA 77.2.3B',cls:[['AO/OTA','77.2.3B — index metacarpal head, partial articular']],focus:'MC2',ft:.86,span:58,view:'hpa',
+ d:'Intra-articular fracture of the metacarpal head, here an oblique split of the radial condyle of the index metacarpal.',
+ mech:'Axial load or a direct blow on the knuckle; a "fight bite" wound over the head must always be suspected.',
+ rad:['Best seen on a Brewerton view (MCP flexed 65°)','Articular step of the head','Look for a skin wound over the knuckle'],
+ tx:'Displaced (step over 1 mm or more than 25% of the surface): open reduction and headless screws. Small undisplaced fragments: buddy strapping and early motion.',cx:'MCP stiffness, avascular necrosis of the head, septic arthritis after a fight bite.',
+ gen:()=>{const k='MC2',pl=HP(k,[.38,0,.92],[.9,0,.8]),cell=[[pl,1]];return {frags:[{id:'cond',bone:k,nm:'Radial head fragment',cells:[cell],main:false,mv:HM(k,[.88,0,3],[[[0,1,0],-10],[[1,0,0],6]],[-1.6,.4,1])},{id:'main',bone:k,nm:'Index metacarpal',cells:NOT(cell),main:true,dist:true}]}}});
+H('boxer',{t:"Boxer's fracture",sh:"Boxer's (neck)",line:'AO/OTA 77.5.3A',cls:[['AO/OTA','77.5.3A — little finger metacarpal, distal end, extra-articular']],focus:'MC5',ft:.72,span:82,view:'hlat',
+ d:'Fracture of the neck of the little finger metacarpal with the head tipped into the palm (apex-dorsal angulation). The commonest metacarpal fracture.',
+ mech:'Punching a hard object with a clenched fist. The volar cortex is crushed; the interossei hold the head in flexion.',
+ rad:['Oblique view shows the angulation best (the PA view hides it)','Apex-dorsal angulation of the neck with volar comminution','Loss of the knuckle; the head is palpable in the palm (pseudo-claw)','Always check rotation clinically — fingers should point to the scaphoid in a fist'],
+ tx:'Most are treated without surgery (buddy strapping, ulnar gutter splint); reduction (Jahss manoeuvre) and pinning for excess angulation, rotation or an extensor lag.',cx:'Malrotation, loss of the knuckle, extensor lag; infection from a fight bite.',
+ lim:[['Little finger','40–50° apex dorsal (good function reported up to 70°)'],['Ring finger','30–40°'],['Index / middle','10–15°'],['Rotation','None acceptable'],['Shortening','2–5 mm (each 2 mm ≈ 7° of extensor lag)']],
+ gen:()=>{const k='MC5',F=HF[k],pl=HP(k,[1,.18,0],[.79,0,0]);return {frags:two(k,pl,HM(k,[.79,-F.M.dn*1.15,0],[[[0,0,1],40],[[1,0,0],-4]],[-.8,0,0]),'Shaft','Head (flexed into the palm — apex dorsal)')}}});
+H('mcTrans',{t:'Metacarpal shaft fracture — transverse',sh:'Shaft (transverse)',line:'AO/OTA 77.4.2A',cls:[['AO/OTA','77.4.2A — ring finger metacarpal, diaphysis, simple']],focus:'MC4',ft:.55,span:90,view:'hobl',
+ d:'Transverse fracture of the ring metacarpal shaft with apex-dorsal angulation.',
+ mech:'Direct blow or axial load; the interossei flex the distal fragment, causing apex-dorsal angulation.',
+ rad:['Transverse line at mid-shaft','Apex-dorsal angulation on the lateral and oblique views','The intact middle and little metacarpals and the deep transverse ligaments limit shortening'],
+ tx:'Splint in the intrinsic-plus (safe) position if within limits; intramedullary wires, K-wires or a plate if not.',cx:'Malunion with a dorsal bump and loss of knuckle; malrotation.',
+ lim:[['Ring finger','up to ≈ 30° apex dorsal'],['Little finger','up to ≈ 40°'],['Index / middle','10–20°'],['Shortening','2–5 mm'],['Rotation','None acceptable']],
+ gen:()=>{const k='MC4',F=HF[k],pl=HP(k,[1,0,0],[.5,0,0]);return {frags:two(k,pl,HM(k,[.5,-F.M.dn,0],[[[0,0,1],24]],[-1.2,0,0]),'Proximal fragment','Distal fragment (apex-dorsal angulation)')}}});
+H('mcSpiral',{t:'Metacarpal shaft fracture — spiral',sh:'Shaft (spiral)',line:'AO/OTA 77.3.2A',cls:[['AO/OTA','77.3.2A — middle finger metacarpal, diaphysis, simple (spiral)']],focus:'MC3',ft:.62,span:120,view:'hpa',
+ d:'Long spiral or oblique fracture of the middle metacarpal shaft. The distal fragment shortens and rotates, so the finger crosses over its neighbour when the fist is made (scissoring).',
+ mech:'Twisting force on the finger.',
+ rad:['Long oblique or spiral line','Shortening; rotation is judged clinically, not on X-ray','Look at the fingernails and the finger cascade in a half fist'],
+ tx:'Undisplaced and correctly rotated: splint. Any malrotation or shortening over about 5 mm: lag screws or a plate.',cx:'Malrotation causing scissoring — about 5° of rotation gives roughly 1.5 cm of fingertip overlap.',
+ lim:[['Rotation','None acceptable (5° ≈ 1.5 cm overlap at the fingertip)'],['Shortening','up to ≈ 5 mm (MCP hyperextension compensates)']],
+ gen:()=>{const k='MC3',pl=HP(k,[.38,0,.92],[.5,0,0]);return {frags:two(k,pl,HM(k,[.5,0,0],[[[1,0,0],-14]],[-3.4,0,1.4]),'Proximal fragment','Distal fragment (shortened and rotated)')}}});
+H('mcComm',{t:'Metacarpal shaft fracture — multifragmentary',sh:'Shaft (multifragmentary)',line:'AO/OTA 77.2.2C',cls:[['AO/OTA','77.2.2C — index metacarpal, diaphysis, multifragmentary']],focus:'MC2',ft:.52,span:90,view:'hlat',
+ d:'Comminuted fracture of the index metacarpal shaft with intercalary fragments, usually from a crush or direct blow.',
+ mech:'Crush or high-energy direct impact; often open, with soft-tissue damage.',
+ rad:['Several fragments with loss of cortical contact','Shortening','Check the neighbouring metacarpals and the skin'],
+ tx:'Bridge plating or external fixation to keep length; soft-tissue care for open injuries.',cx:'Shortening, stiffness, extensor tendon adhesions.',
+ gen:()=>{const k='MC2',F=HF[k],P1=HP(k,[1,0,0],[.42,0,0]),P2=HP(k,[1,0,0],[.6,0,0]),PL=HP(k,[0,1,0],[.5,(F.M.dp-F.M.dn)/2,0]);
+  return {frags:[{id:'prox',bone:k,nm:'Proximal fragment',cells:[[[P1,-1]]],main:true},
+   {id:'md',bone:k,nm:'Dorsal intercalary fragment',cells:[[[P1,1],[P2,-1],[PL,1]]],main:false,mv:HM(k,[.51,2,0],[[[0,0,1],-10]],[0,2.2,.6])},
+   {id:'mvv',bone:k,nm:'Volar intercalary fragment',cells:[[[P1,1],[P2,-1],[PL,-1]]],main:false,mv:HM(k,[.51,-2,0],[[[0,0,1],8]],[-.4,-1.6,-.5])},
+   {id:'dist',bone:k,nm:'Distal fragment (shortened)',cells:[[[P2,1]]],main:false,mv:HM(k,[.6,-F.M.dn,0],[[[0,0,1],12]],[-2.6,0,0]),dist:true}]}}});
+H('revBennett',{vd:[-.15,.8,-.55],t:'Reverse Bennett fracture',sh:'Base (reverse Bennett)',line:'AO/OTA 77.5.1B',cls:[['AO/OTA','77.5.1B — little finger metacarpal base, partial articular']],focus:'MC5',ft:.15,span:70,view:'h34',
+ d:'Intra-articular fracture-subluxation of the little finger metacarpal base ("baby Bennett"). The radial base fragment stays with the ring metacarpal through the intermetacarpal ligament while the shaft subluxes out of the hamate joint.',
+ mech:'Axial load on the little finger (punch). Extensor carpi ulnaris pulls the shaft proximally and dorsally-ulnarly.',
+ rad:['Pronated oblique (30°) view shows the hamate joint','Dorsal-ulnar subluxation of the shaft','CT if the hamate is also fractured'],
+ tx:'Closed reduction and percutaneous pinning to the ring metacarpal or hamate; open fixation for large fragments.',cx:'CMC arthritis and weak grip; missed dorsal hamate fracture.',
+ gen:()=>{const k='MC5',F=HF[k],pl=HP(k,[-.3,0,.95],[.08,0,F.B.rp*.15]),cell=[[pl,1]];
+  return {frags:[{id:'rad',bone:k,nm:'Radial base fragment (held by the intermetacarpal ligament)',cells:[cell],main:false},{id:'shaft',bone:k,nm:'Metacarpal (pulled by extensor carpi ulnaris)',cells:NOT(cell),main:true,mv:HM(k,[.1,0,0],[[[0,0,1],-6],[[0,1,0],-5]],[-3,2,-1.8]),dist:true}],lig:{torn:['CMC5']}}}});
+/* ----- phalanges ----- */
+H('ppTrans',{t:'Proximal phalanx fracture — transverse',sh:'P1 shaft (transverse)',line:'AO/OTA 78.3.1.2A',cls:[['AO/OTA','78.3.1.2A — middle finger proximal phalanx, diaphysis, simple']],focus:'PP3',ft:.5,span:70,view:'hlat',
+ d:'Transverse fracture of the proximal phalanx shaft with the classic apex-volar angulation.',
+ mech:'The interossei flex the proximal fragment while the central slip extends the distal fragment through the PIP joint.',
+ rad:['Apex-volar angulation on the true lateral view','Shortening and "pseudo-claw" (PIP extensor lag) when angulated'],
+ tx:'Reduce with the MCP joint flexed and splint in the intrinsic-plus position; K-wires or plate if unstable.',cx:'Extensor lag at the PIP joint, flexor tendon adhesions, stiffness.',
+ lim:[['Angulation','< 10–15° (each degree adds PIP extensor lag)'],['Rotation','None acceptable']],
+ gen:()=>{const k='PP3',F=HF[k],pl=HP(k,[1,0,0],[.5,0,0]);return {frags:two(k,pl,HM(k,[.5,F.M.dp,0],[[[0,0,1],-26]],[-.5,0,0]),'Proximal fragment (flexed by the interossei)','Distal fragment (extended by the central slip)')}}});
+H('ppSpiral',{t:'Proximal phalanx fracture — spiral',sh:'P1 shaft (spiral)',line:'AO/OTA 78.2.1.2A',cls:[['AO/OTA','78.2.1.2A — index proximal phalanx, diaphysis, simple (spiral)']],focus:'PP2',ft:.55,span:80,view:'hpa',
+ d:'Long spiral or oblique fracture of the index proximal phalanx with shortening and rotation.',
+ mech:'Twisting injury of the finger.',
+ rad:['Long oblique line on the lateral and oblique views','Rotation is assessed clinically — nails and cascade in a half fist'],
+ tx:'Lag screws or K-wires for any malrotation or shortening; splint if undisplaced.',cx:'Malrotation with scissoring; stiffness.',
+ lim:[['Rotation','None acceptable'],['Shortening','minimal']],
+ gen:()=>{const k='PP2',pl=HP(k,[.4,0,.92],[.5,0,0]);return {frags:two(k,pl,HM(k,[.5,0,0],[[[1,0,0],-12]],[-2.2,0,.95]),'Proximal fragment','Distal fragment (shortened and rotated)')}}});
+H('mpShaft',{t:'Middle phalanx shaft fracture',sh:'P2 shaft',line:'AO/OTA 78.3.2.2A',cls:[['AO/OTA','78.3.2.2A — middle finger middle phalanx, diaphysis, simple']],focus:'MP3',ft:.55,span:55,view:'hlat',
+ d:'Transverse fracture of the middle phalanx. The deformity depends on where the line lies relative to the FDS insertion: here it is distal to it, so the apex points volarly.',
+ mech:'FDS flexes the proximal fragment; distal to its insertion the apex is volar, proximal to it the apex is dorsal (central slip).',
+ rad:['Apex-volar angulation (fracture distal to the FDS insertion)','Check the PIP and DIP joints'],
+ tx:'Splint if stable; K-wires or lag screws if displaced.',cx:'Malunion and stiffness.',
+ gen:()=>{const k='MP3',F=HF[k],pl=HP(k,[1,0,0],[.58,0,0]);return {frags:two(k,pl,HM(k,[.58,F.M.dp,0],[[[0,0,1],-18]],[-.3,0,0]),'Proximal fragment (flexed by FDS)','Distal fragment')}}});
+H('dpShaft',{t:'Distal phalanx shaft fracture',sh:'P3 shaft',line:'AO/OTA 78.2.3.2A',cls:[['AO/OTA','78.2.3.2A — index distal phalanx, diaphysis, simple']],focus:'DP2',ft:.5,span:42,view:'hlat',
+ d:'Transverse fracture of the distal phalanx shaft, usually from a crush.',mech:'Crush injury; often with a nail bed laceration.',
+ rad:['Transverse line through the shaft','Look for nail plate displacement (nail bed injury, open fracture)'],
+ tx:'Splint; repair the nail bed if lacerated; K-wire if unstable.',cx:'Nonunion, nail deformity.',
+ gen:()=>{const k='DP2',F=HF[k],pl=HP(k,[1,.1,0],[.45,0,0]);return {frags:two(k,pl,HM(k,[.45,-F.M.dn,0],[[[0,0,1],10]],[-.2,0,0]),'Base fragment','Distal fragment')}}});
+H('dpTuft',{t:'Distal phalanx tuft fracture',sh:'P3 tuft',line:'AO/OTA 78.3.3.3A',cls:[['AO/OTA','78.3.3.3A — middle finger distal phalanx, distal end, extra-articular']],focus:'DP3',ft:.6,span:40,view:'hpa',
+ d:'Comminuted fracture of the tuft of the distal phalanx — the commonest distal phalanx fracture, usually from a crush.',mech:'Crush (door, hammer).',
+ rad:['Comminuted tip of the distal phalanx','Subungual haematoma or nail bed laceration'],
+ tx:'Protective splint for 2–3 weeks; drain a painful subungual haematoma; repair the nail bed when lacerated.',cx:'Pain and hypersensitivity of the fingertip, nail deformity.',
+ gen:()=>{const k='DP3',F=HF[k],T_=HP(k,[1,0,0],[.66,0,0]),Sx=HP(k,[0,0,1],[.8,0,0]),Sy=HP(k,[0,1,0],[.8,(F.H.dp-F.H.dn)/2,0]),fr=[{id:'main',bone:k,nm:'Distal phalanx',cells:[[[T_,-1]]],main:true}];
+  [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([sx,sy],i)=>fr.push({id:'t'+i,bone:k,nm:'Tuft fragment '+(i+1),cells:[[[T_,1],[Sx,sx],[Sy,sy]]],main:false,mv:HM(k,[.85,sy,sx],[],[.25,sy*.35,sx*.45])}));
+  return {frags:fr}}});
+/* ----- condylar fractures of the proximal phalanx head (London) ----- */
+const LONP=()=>HP('PP4',[.35,0,.94],[.88,0,.3]);
+H('london1',{t:'Condylar fracture — undisplaced',sh:'London I',line:'London I · AO/OTA 78.4.1.3B',cls:[['London','I — stable, undisplaced'],['AO/OTA','78.4.1.3B — ring finger proximal phalanx head, partial articular']],focus:'PP4',ft:.85,span:55,view:'hpa',
+ d:'Undisplaced unicondylar fracture of the proximal phalanx head.',mech:'Axial load with sideways (angular) force, typically in ball sports.',
+ rad:['Fine oblique line through one condyle','No step at the PIP joint'],
+ tx:'Splint with close radiographic follow-up — even undisplaced condylar fractures often slip.',cx:'Late displacement (London II).',
+ gen:()=>{const k='PP4',pl=LONP(),cell=[[pl,1]];return {frags:[{id:'cond',bone:k,nm:'Radial condyle',cells:[cell],main:false,mv:HM(k,[.9,0,2],[],[-.15,0,.1])},{id:'main',bone:k,nm:'Proximal phalanx',cells:NOT(cell),main:true,dist:true}]}}});
+H('london2',{t:'Condylar fracture — displaced unicondylar',sh:'London II',line:'London II · AO/OTA 78.4.1.3B',cls:[['London','II — unstable unicondylar'],['AO/OTA','78.4.1.3B — ring finger proximal phalanx head, partial articular']],focus:'PP4',ft:.88,span:60,view:'hpa',
+ d:'Displaced fracture of one condyle of the proximal phalanx head. The collateral ligament stays on the fragment and pulls it, and the finger angulates at the PIP joint.',mech:'Axial load with sideways force.',
+ rad:['Condyle displaced proximally with an articular step','Angular deformity of the finger at the PIP joint'],
+ tx:'Open or closed reduction and lag screw or K-wire fixation.',cx:'Malunion with angular deformity, PIP stiffness and arthritis.',
+ gen:()=>{const k='PP4',pl=LONP(),cell=[[pl,1]],F=HF[k];return {frags:[{id:'cond',bone:k,nm:'Radial condyle (on the collateral ligament)',cells:[cell],main:false,mv:HM(k,[.9,0,2],[[[0,1,0],-9]],[-2,.3,.5])},{id:'main',bone:k,nm:'Proximal phalanx',cells:NOT(cell),main:true},
+  whole('MP4','Middle phalanx (angulated toward the collapsed condyle)',HMW('MP4',HK.W(F,[.97,0,-F.H.rn*.8]),[[[0,1,0],9]]))]}}});
+H('london3',{t:'Condylar fracture — bicondylar',sh:'London III',line:'London III · AO/OTA 78.4.1.3C',cls:[['London','III — unstable bicondylar or comminuted'],['AO/OTA','78.4.1.3C — ring finger proximal phalanx head, complete articular']],focus:'PP4',ft:.85,span:60,view:'hpa',
+ d:'T- or Y-shaped fracture separating both condyles from the shaft and from each other.',mech:'Higher-energy axial load.',
+ rad:['Both condyles separated','Shortening of the finger with the middle phalanx driven between the condyles'],
+ tx:'Open reduction and screw or plate fixation; external fixation for comminution.',cx:'PIP stiffness, arthritis, malunion.',
+ gen:()=>{const k='PP4',T_=HP(k,[1,0,0],[.76,0,0]),S_=HP(k,[0,0,1],[.88,0,0]);return {frags:[{id:'shaft',bone:k,nm:'Proximal phalanx shaft',cells:[[[T_,-1]]],main:true},
+  {id:'cr',bone:k,nm:'Radial condyle',cells:[[[T_,1],[S_,1]]],main:false,mv:HM(k,[.88,0,2.5],[[[0,1,0],-8]],[-.8,.2,1.2])},
+  {id:'cu',bone:k,nm:'Ulnar condyle',cells:[[[T_,1],[S_,-1]]],main:false,mv:HM(k,[.88,0,-2.5],[[[0,1,0],8]],[-.6,-.2,-1.1])},
+  whole('MP4','Middle phalanx (driven between the condyles)',HM('MP4',[0,0,0],[],[-1.4,0,0]))]}}});
+/* ----- PIP fracture-dislocations (Hastings) ----- */
+const pipT=(key,o)=>H(key,Object.assign({focus:'MP3',ft:.15,span:62,view:'hlat'},o));
+const lipF=(frac,nm,mainMv,lip)=>{const k='MP3',pl=LIP(k,frac,-1),cell=[[pl,1]];return {frags:[{id:'lip',bone:k,nm,cells:[cell],main:false,mv:lip||HM(k,[.03,-3,0],[[[0,0,1],-6]],[-.6,-.4,0])},{id:'main',bone:k,nm:'Middle phalanx',cells:NOT(cell),main:true,mv:mainMv,dist:true}]}};
+const PIPLIM=[['Stable','< 30% of the base (≈ 15–20% is reliably stable)'],['Tenuous','30–50% — stays reduced only in flexion'],['Unstable','> 50%'],['Red flags','dorsal "V" sign of subluxation, articular step > 2 mm']];
+pipT('pipStable',{t:'Dorsal PIP fracture-dislocation — stable',sh:'Stable (< 30%)',line:'Hastings stable · AO/OTA 78.3.2.1B',cls:[['Hastings','Stable — volar lip < 30% of the articular surface'],['AO/OTA','78.3.2.1B — middle phalanx base, partial articular']],
+ d:'Small volar lip fracture of the middle phalanx base. The volar plate pulls the lip off but enough of the joint surface remains for the joint to stay reduced.',mech:'Hyperextension with axial load (ball striking the fingertip).',
+ rad:['Small volar base fragment on the true lateral view','Joint congruent — no dorsal "V" sign'],tx:'Buddy strapping or a short dorsal block splint and early motion.',cx:'Stiffness and fixed flexion of the PIP joint.',lim:PIPLIM,
+ gen:()=>lipF(.24,'Volar lip fragment (< 30%) — on the volar plate')});
+pipT('pipTenuous',{t:'Dorsal PIP fracture-dislocation — tenuous',sh:'Tenuous (30–50%)',line:'Hastings tenuous · AO/OTA 78.3.2.1B',cls:[['Hastings','Tenuous — volar lip 30–50%'],['AO/OTA','78.3.2.1B — middle phalanx base, partial articular']],
+ d:'Larger volar lip fragment. The joint stays reduced only when the PIP is flexed; in extension the middle phalanx starts to slide dorsally.',mech:'Hyperextension with axial load.',
+ rad:['Volar fragment 30–50% of the base','Early dorsal subluxation in extension — the "V" sign'],tx:'Extension-block splinting or pinning in flexion if the joint reduces concentrically; otherwise fixation.',cx:'Recurrent subluxation, stiffness, arthritis.',lim:PIPLIM,
+ gen:()=>{const F=HF.MP3;return lipF(.4,'Volar lip fragment (30–50%) — on the volar plate',HM('MP3',[0,F.B.dp,0],[[[0,0,1],-10]],[-.6,1.6,0]))}});
+pipT('pipUnstable',{t:'Dorsal PIP fracture-dislocation — unstable',sh:'Unstable (> 50%)',line:'Hastings unstable · AO/OTA 78.3.2.1B',cls:[['Hastings','Unstable — volar lip > 50%'],['AO/OTA','78.3.2.1B — middle phalanx base, partial articular']],
+ d:'More than half of the middle phalanx base is broken off with the volar plate. The rest of the middle phalanx, losing its volar buttress, dislocates dorsally with the distal phalanx.',mech:'Hyperextension and axial load.',
+ rad:['Volar fragment over 50% of the articular surface','Dorsal dislocation of the middle phalanx'],tx:'Open reduction and fixation (screws, plate), hemi-hamate reconstruction for comminution, or dynamic external fixation.',cx:'Chronic instability, stiffness, early arthritis.',lim:PIPLIM,
+ gen:()=>{const F=HF.MP3,o=lipF(.6,'Volar lip fragment (> 50%) — on the volar plate',HM('MP3',[0,F.B.dp,0],[[[0,0,1],-24]],[-2.2,4.2,0]),HM('MP3',[.03,-3,0],[[[0,0,1],-8]],[-.9,-.3,0]));o.lig={torn:['PIP3_RCL','PIP3_UCL']};return o}});
+pipT('pilon',{t:'Pilon fracture of the middle phalanx base',sh:'Pilon',line:'AO/OTA 78.3.2.1C',cls:[['AO/OTA','78.3.2.1C — middle phalanx base, complete articular'],['Pattern','Volar and dorsal lips split, centre impacted']],
+ d:'Axial impaction fracture of the whole middle phalanx base: the centre of the joint surface is driven in and the volar and dorsal lips are split apart.',mech:'Pure axial load on the fingertip.',
+ rad:['Both lips fractured and spread','Central articular depression','Shortening of the finger at the PIP joint'],tx:'Dynamic external fixation (traction) or open reduction with bone graft.',cx:'Stiffness and arthritis are common whatever the treatment.',
+ gen:()=>{const k='MP3',vl=LIP(k,.3,-1),dl=LIP(k,.3,1),T_=HP(k,[1,0,0],[.2,0,0]);
+  return {frags:[{id:'vl',bone:k,nm:'Volar lip',cells:[[[vl,1]]],main:false,mv:HM(k,[.04,-3,0],[[[0,0,1],-8]],[-.3,-1.3,0])},{id:'dl',bone:k,nm:'Dorsal lip',cells:[[[dl,1]]],main:false,mv:HM(k,[.04,3,0],[[[0,0,1],8]],[-.3,1.3,0])},
+   {id:'cen',bone:k,nm:'Impacted central joint surface',cells:[[[vl,-1],[dl,-1],[T_,-1]]],main:false,mv:HM(k,[.05,0,0],[],[1.1,0,0])},{id:'shaft',bone:k,nm:'Middle phalanx shaft',cells:[[[T_,1],[vl,-1],[dl,-1]]],main:false,mv:HM(k,[.2,0,0],[],[-1.6,0,0]),dist:true}]}}});
+pipT('pipDisl',{t:'Dorsal PIP dislocation',sh:'Dislocation (no fracture)',line:'Volar plate injury · no fracture',cls:[['Injury','Dorsal dislocation with volar plate rupture (no fracture)']],
+ d:'The commonest finger dislocation: the middle phalanx is displaced dorsally after the volar plate tears from its distal attachment, usually with one collateral ligament.',mech:'Hyperextension of the PIP joint.',
+ rad:['Middle phalanx dorsal to the proximal phalanx head','No fracture (check for a tiny volar plate fleck)'],tx:'Closed reduction under digital block, then buddy strapping or a short dorsal block splint and early motion.',cx:'Stiffness and fixed flexion contracture ("pseudo-boutonnière").',
+ gen:()=>({frags:[whole('MP3','Middle phalanx (dislocated dorsally)',HM('MP3',[0,HF.MP3.B.dp,0],[[[0,0,1],-32]],[-3.5,5.5,0]))],lig:{torn:['PIP3_VP','PIP3_RCL']}})});
+/* ----- mallet finger ----- */
+const MALLIM=[['Splint','DIP held straight 6–8 weeks (PIP free); any flexion restarts the clock'],['Surgery','volar subluxation of the distal phalanx; large fragments are debated']];
+H('malletT',{t:'Mallet finger — tendinous',sh:'Tendinous',line:'Doyle I · closed tendon rupture',cls:[['Doyle','I — closed, with or without a small avulsion'],['Wehbé–Schneider','not applicable (no fracture)']],focus:'MP3',ft:.9,span:52,view:'hlat',
+ d:'Closed rupture of the terminal extensor tendon at its insertion. The fingertip droops and cannot be actively straightened.',mech:'Sudden forced flexion of the extended fingertip (ball strike, tucking in a bed sheet).',
+ rad:['X-ray normal or a tiny fleck','DIP joint resting in flexion'],tx:'Continuous extension splint of the DIP joint for 6–8 weeks, then night splinting.',cx:'Persistent droop; swan-neck deformity from imbalance at the PIP joint.',lim:MALLIM,
+ gen:()=>({frags:[whole('DP3','Distal phalanx (drooped)',HMW('DP3',JC('MP3'),[[[0,0,1],40]]))],soft:[{id:'TERM3',kind:'TERM',path:TERM3(),torn:true,ret:{mm:3}}]})});
+H('malletWS1',{t:'Bony mallet — joint reduced',sh:'WS I (bony)',line:'Wehbé–Schneider IB · Doyle IVB · AO/OTA 78.3.3.1B',cls:[['Wehbé–Schneider','IB — no subluxation, ⅓–⅔ of the joint surface'],['Doyle','IVB — mallet fracture, 20–50% of the surface'],['AO/OTA','78.3.3.1B — distal phalanx base, partial articular']],focus:'MP3',ft:.9,span:52,view:'hlat',
+ d:'The terminal extensor tendon pulls off a dorsal fragment of the distal phalanx base. The rest of the phalanx flexes but stays centred on the middle phalanx head.',mech:'Forced flexion of the extended fingertip.',
+ rad:['Dorsal base fragment with the tendon attached','Joint congruent on the true lateral view'],tx:'Usually extension splinting for 6–8 weeks; surgery (extension-block pinning) is debated for large fragments.',cx:'Dorsal bump, residual extensor lag.',lim:MALLIM,
+ gen:()=>{const k='DP3',pl=LIP(k,.4,1),cell=[[pl,1]];return {frags:[{id:'frag',bone:k,nm:'Dorsal base fragment (on the extensor tendon)',cells:[cell],main:false,mv:HM(k,[.03,2,0],[[[0,0,1],-6]],[-.8,.6,0])},{id:'main',bone:k,nm:'Distal phalanx (flexed)',cells:NOT(cell),main:true,mv:HMW(k,JC('MP3'),[[[0,0,1],22]]),dist:true}],soft:[{id:'TERM3',kind:'TERM',path:TERM3()}]}}});
+H('malletWS2',{t:'Bony mallet — volar subluxation',sh:'WS II (subluxed)',line:'Wehbé–Schneider IIC · Doyle IVC · AO/OTA 78.3.3.1B',cls:[['Wehbé–Schneider','IIC — DIP subluxation, > ⅔ of the joint surface'],['Doyle','IVC — > 50% of the surface with volar subluxation'],['AO/OTA','78.3.3.1B — distal phalanx base, partial articular']],focus:'MP3',ft:.9,span:52,view:'hlat',
+ d:'A large dorsal fragment carries most of the joint surface, so the rest of the distal phalanx loses its support and slides volarly off the middle phalanx head.',mech:'Hyperextension with axial load (rather than simple forced flexion).',
+ rad:['Large dorsal fragment','Volar subluxation of the distal phalanx on the true lateral view'],tx:'Surgical reduction — extension-block pinning or screw fixation.',cx:'DIP arthritis, stiffness, nail deformity.',lim:MALLIM,
+ gen:()=>{const k='DP3',pl=LIP(k,.62,1),cell=[[pl,1]];return {frags:[{id:'frag',bone:k,nm:'Large dorsal fragment (on the extensor tendon)',cells:[cell],main:false,mv:HM(k,[.03,2,0],[[[0,0,1],-4]],[-.6,.4,0])},{id:'main',bone:k,nm:'Distal phalanx (subluxed volarly)',cells:NOT(cell),main:true,mv:HMW(k,JC('MP3'),[[[0,0,1],14]],[-.4,-2.2,0]),dist:true}],soft:[{id:'TERM3',kind:'TERM',path:TERM3()}],lig:{str:['DIP3_RCL','DIP3_UCL']}}}});
+/* ----- jersey finger (FDP avulsion, ring finger) ----- */
+const JER=(key,o)=>H(key,Object.assign({focus:'PP4',ft:.72,span:82,view:'h34',vd:[-.15,-.85,-.5]},o));
+JER('lp1',{t:'Jersey finger — Leddy–Packer I',sh:'Type I',line:'Leddy–Packer I · FDP avulsion retracted to the palm',cls:[['Leddy–Packer','I — tendon avulsed without fracture, retracted into the palm']],
+ d:'The FDP tendon tears off the distal phalanx and recoils into the palm, tearing both vincula, so the tendon loses its blood supply.',mech:'Forced extension of a flexed fingertip (grabbing a jersey). The ring finger is affected in about 75% of cases.',
+ rad:['X-ray normal','Finger rests in slight extension; no active DIP flexion','Tender lump in the palm'],tx:'Urgent repair — ideally within 7–10 days, before the tendon shortens and degenerates.',cx:'Late repair impossible — tendon graft or DIP fusion.',
+ gen:()=>({frags:[whole('DP4','Distal phalanx (rests in slight extension)',HMW('DP4',JC('MP4'),[[[0,0,1],-8]]))],soft:[{id:'FDP4',kind:'FDP',path:FDP4(),torn:true,ret:{to:1}}]})});
+JER('lp2',{t:'Jersey finger — Leddy–Packer II',sh:'Type II',line:'Leddy–Packer II · retracted to the PIP joint',cls:[['Leddy–Packer','II — retracted to the PIP joint (long vinculum intact), ± small fleck']],
+ d:'The tendon retracts to the level of the PIP joint, held by the intact long vinculum, often with a tiny bone fleck.',mech:'Forced extension of a flexed fingertip.',
+ rad:['Small fleck at the level of the PIP joint on the lateral view'],tx:'Repair early; possible up to about 6 weeks because the blood supply is partly preserved.',cx:'Can convert to type I if the vinculum gives way.',
+ gen:()=>{const k='DP4',pl=LIP(k,.14,-1),cell=[[pl,1]],path=FDP4();return {frags:[{id:'fleck',bone:k,nm:'Small bony fleck (with the tendon)',cells:[cell],main:false,noLig:true,mv:HMT(HS(k,.05,[0,-1,0],0),path[3][1])},{id:'main',bone:k,nm:'Distal phalanx',cells:NOT(cell),main:true,mv:HMW(k,JC('MP4'),[[[0,0,1],-6]]),dist:true}],soft:[{id:'FDP4',kind:'FDP',path,torn:true,ret:{to:3}}]}}});
+JER('lp3',{t:'Jersey finger — Leddy–Packer III',sh:'Type III',line:'Leddy–Packer III · AO/OTA 78.4.3.1B',cls:[['Leddy–Packer','III — large bony fragment caught at the A4 pulley'],['AO/OTA','78.4.3.1B — distal phalanx base, partial articular (volar)']],
+ d:'A large volar fragment comes off with the tendon and catches at the A4 pulley over the middle phalanx, which stops further retraction.',mech:'Forced extension of a flexed fingertip.',
+ rad:['Large volar base fragment lying at the DIP joint or middle phalanx'],tx:'Open reduction and fixation of the fragment.',cx:'DIP stiffness; check that the tendon is still attached to the fragment (otherwise type IV).',
+ gen:()=>{const k='DP4',pl=LIP(k,.35,-1),cell=[[pl,1]];return {frags:[{id:'frag',bone:k,nm:'Large volar fragment (with the tendon)',cells:[cell],main:false,noLig:true,mv:HMT(HS(k,.08,[0,-1,0],0),HS('MP4',.62,[0,-1,0],1.6))},{id:'main',bone:k,nm:'Distal phalanx',cells:NOT(cell),main:true,mv:HMW(k,JC('MP4'),[[[0,0,1],-6]]),dist:true}],soft:[{id:'FDP4',kind:'FDP',path:FDP4()}]}}});
+JER('lp4',{t:'Jersey finger — Leddy–Packer IV',sh:'Type IV',line:'Leddy–Packer IV · bony and tendon avulsion',cls:[['Leddy–Packer','IV — bony avulsion and the tendon pulled off the fragment'],['AO/OTA','78.4.3.1B — distal phalanx base, partial articular (volar)']],
+ d:'A "double avulsion": a volar fragment breaks off and the tendon then tears from that fragment and retracts, usually into the palm.',mech:'Forced extension of a flexed fingertip.',
+ rad:['Volar fragment near the DIP joint, but the tendon is not attached to it (MRI or ultrasound)'],tx:'Fix the fragment first, then reattach the tendon.',cx:'Missed tendon retraction if only the fragment is fixed.',
+ gen:()=>{const k='DP4',pl=LIP(k,.3,-1),cell=[[pl,1]];return {frags:[{id:'frag',bone:k,nm:'Volar fragment (tendon detached from it)',cells:[cell],main:false,noLig:true,mv:HMT(HS(k,.08,[0,-1,0],0),HS('MP4',.9,[0,-1,0],1.2))},{id:'main',bone:k,nm:'Distal phalanx',cells:NOT(cell),main:true,mv:HMW(k,JC('MP4'),[[[0,0,1],-6]]),dist:true}],soft:[{id:'FDP4',kind:'FDP',path:FDP4(),torn:true,ret:{to:1}}]}}});
+/* ----- normal hand ----- */
+H('hnormal',{t:'Normal hand',sh:'Normal',line:'Intact metacarpals, phalanges and their ligaments',focus:null,view:'hwhole',
+ d:'Each finger has a metacarpal and three phalanges; the thumb has two phalanges. The index and middle metacarpals form a rigid central pillar, while the ring and little metacarpals and the thumb are mobile at their carpometacarpal joints.',
+ norms:[['Finger cascade','Fingers flex progressively more from index to little and all point toward the scaphoid in a fist'],['MCP collaterals','Tight in flexion — splint in the "safe" position (MCP 70–90° flexed, IP joints straight)'],['Volar plates','Stop hyperextension; firmly attached distally'],['Mobile CMC joints','Ring and little 15–25° of flexion-extension; thumb a saddle joint']],
+ marks:'Metacarpal heads, necks and bases, proximal/middle/distal phalanges, MCP, PIP and DIP joints, collateral ligaments, volar plates, thumb CMC ligaments.',gen:()=>({frags:[]})});
+/* ----- classification systems for the hand ----- */
+const HSYS=[
+ {k:'th',t:'Thumb base',sub:G_O+' — thumb metacarpal base',types:[{c:'I',n:'Bennett',ep:[['bennett','Bennett']]},{c:'II',n:'Rolando',ep:[['rolando','Rolando']]},{c:'IIIA',n:'Transverse epibasal',ep:[['epiT','Transverse']]},{c:'IIIB',n:'Oblique epibasal',ep:[['epiO','Oblique']]}],note:'Type IV (physeal fracture in children) is not modelled.'},
+ {k:'ucl',t:"Skier's thumb",sub:'Thumb MCP ulnar collateral ligament',types:[{c:'Tear',n:'UCL tear',ep:[['ucl','Tear']]},{c:'Stener',n:'Stener lesion',ep:[['stener','Stener']]},{c:'Bony',n:'Bony avulsion',ep:[['uclAv','Avulsion']]}]},
+ {k:'mc',t:'Metacarpal',sub:'By location (finger metacarpals)',types:[{c:'Head',n:'Intra-articular',ep:[['mcHead','Head split']]},{c:'Neck',n:"Boxer's",ep:[['boxer',"Boxer's"]]},{c:'Shaft',n:'Diaphysis',ep:[['mcTrans','Transverse'],['mcSpiral','Spiral'],['mcComm','Multifragmentary']]},{c:'Base',n:'Reverse Bennett',ep:[['revBennett','Reverse Bennett']]}]},
+ {k:'ph',t:'Phalanx',sub:'Shaft and tuft fractures',types:[{c:'P1',n:'Proximal phalanx',ep:[['ppTrans','Transverse'],['ppSpiral','Spiral']]},{c:'P2',n:'Middle phalanx',ep:[['mpShaft','Transverse']]},{c:'P3',n:'Distal phalanx',ep:[['dpShaft','Shaft'],['dpTuft','Tuft']]}]},
+ {k:'lon',t:'Condylar',sub:'London — proximal phalanx head',types:[{c:'I',n:'Undisplaced',ep:[['london1','Undisplaced']]},{c:'II',n:'Unicondylar, unstable',ep:[['london2','Unicondylar']]},{c:'III',n:'Bicondylar',ep:[['london3','Bicondylar']]}]},
+ {k:'pip',t:'PIP joint',sub:'Hastings — dorsal fracture-dislocation by volar lip size',types:[{c:'Stable',n:'< 30%',ep:[['pipStable','< 30%']]},{c:'Tenuous',n:'30–50%',ep:[['pipTenuous','30–50%']]},{c:'Unstable',n:'> 50%',ep:[['pipUnstable','> 50%']]},{c:'Pilon',n:'Both lips',ep:[['pilon','Pilon']]},{c:'Dislocation',n:'Volar plate only',ep:[['pipDisl','No fracture']]}]},
+ {k:'mal',t:'Mallet',sub:'Doyle · Wehbé–Schneider',types:[{c:'Doyle I',n:'Tendinous',ep:[['malletT','Tendinous']]},{c:'WS I',n:'Bony, reduced',ep:[['malletWS1','Reduced']]},{c:'WS II',n:'Bony, subluxed',ep:[['malletWS2','Subluxed']]}],note:'Wehbé–Schneider subtypes A, B and C grade the fragment as < ⅓, ⅓–⅔ and > ⅔ of the joint surface; type III is a physeal injury in children.'},
+ {k:'jer',t:'Jersey',sub:'Leddy–Packer — FDP avulsion',types:[{c:'I',n:'To the palm',ep:[['lp1','Type I']]},{c:'II',n:'To the PIP',ep:[['lp2','Type II']]},{c:'III',n:'Fragment at A4',ep:[['lp3','Type III']]},{c:'IV',n:'Double avulsion',ep:[['lp4','Type IV']]}],note:'Type V (avulsion with a comminuted distal phalanx) was added later and is not modelled.'},
+ {k:'aoh',t:'AO/OTA',sub:'77 metacarpals · 78 phalanges (2018)',types:[
+  {c:'77.1.1A',n:'Thumb MC base, extra-articular',ep:[['epiT','Transverse'],['epiO','Oblique']]},{c:'77.1.1B',n:'Thumb MC base, partial articular',ep:[['bennett','Bennett']]},{c:'77.1.1C',n:'Thumb MC base, complete articular',ep:[['rolando','Rolando']]},
+  {c:'77.5.1B',n:'Little MC base, partial articular',ep:[['revBennett','Reverse Bennett']]},{c:'77.x.2',n:'MC diaphysis',ep:[['mcTrans','A — transverse'],['mcSpiral','A — spiral'],['mcComm','C — multifragmentary']]},
+  {c:'77.x.3A',n:'MC distal end, extra-articular',ep:[['boxer',"Boxer's"]]},{c:'77.x.3B',n:'MC head, partial articular',ep:[['mcHead','Head split']]},
+  {c:'78.1.1.1B',n:'Thumb P1 base, partial articular',ep:[['uclAv','UCL avulsion']]},{c:'78.x.1.2',n:'P1 diaphysis',ep:[['ppTrans','Transverse'],['ppSpiral','Spiral']]},
+  {c:'78.x.1.3',n:'P1 head',ep:[['london1','B — undisplaced'],['london2','B — displaced'],['london3','C — bicondylar']]},
+  {c:'78.x.2.1',n:'P2 base',ep:[['pipStable','B < 30%'],['pipTenuous','B 30–50%'],['pipUnstable','B > 50%'],['pilon','C — pilon']]},{c:'78.x.2.2',n:'P2 diaphysis',ep:[['mpShaft','Transverse']]},
+  {c:'78.x.3.1B',n:'P3 base, partial articular',ep:[['malletWS1','Dorsal (mallet)'],['malletWS2','Dorsal, subluxed'],['lp3','Volar (jersey III)'],['lp4','Volar (jersey IV)']]},{c:'78.x.3.2–3',n:'P3 shaft and tuft',ep:[['dpShaft','Shaft'],['dpTuft','Tuft']]}],
+  note:'x = ray (1 thumb … 5 little finger). Phalanx codes add the phalanx (1 proximal, 2 middle, 3 distal) before the segment (1 proximal end, 2 shaft, 3 distal end). Pure ligament and tendon injuries have no fracture code.'}];
+const HZONE={MC:[[.15,'base','Base — articulates with the carpus and neighbouring metacarpals (CMC joints).'],[.75,'shaft','Shaft — interossei arise here and flex shaft fractures into apex-dorsal angulation.'],[.87,'neck','Neck — the weakest point; site of the boxer\'s fracture.'],[2,'head','Head — articulates with the proximal phalanx; the collateral ligaments arise from its dorsal recesses.']],
+ PP:[[.15,'base','Base — concave surface for the metacarpal head; volar plate and collateral ligaments insert here.'],[.78,'shaft','Shaft — flexor tendons run against its volar surface; fractures angulate apex-volar.'],[2,'head (condyles)','Head — two condyles form the PIP (or thumb IP) joint; condylar fractures enter it.']],
+ MP:[[.15,'base','Base — the central slip inserts dorsally and the volar plate volarly; site of PIP fracture-dislocations.'],[.78,'shaft','Shaft — FDS inserts along its volar middle part.'],[2,'head (condyles)','Head — forms the DIP joint.']],
+ DP:[[.2,'base','Base — terminal extensor tendon inserts dorsally (mallet), FDP volarly (jersey finger).'],[.65,'shaft','Shaft.'],[2,'tuft','Tuft — anchors the pulp and nail bed; commonly crushed.']]};
+const hzone=(k,p)=>{const F=HF[k],t=HK.dot(HK.sub([p.x,p.y,p.z],F.base),F.a)/F.L,Z=HZONE[k.slice(0,2)];for(const z of Z)if(t<z[0])return z;return Z[Z.length-1]};
+
 /* ---------- engine ---------- */
-const _m=new T.Matrix4(),_a=new T.Vector3();
+const _m=new T.Matrix4(),_a=new T.Vector3(),_lmat=new T.Matrix4(),_lm4=new T.Matrix4(),_ld=new T.Vector3(),_lz=new T.Vector3(),_lx=new T.Vector3(),_la=new T.Vector3(),_lb=new T.Vector3(),_lv=new T.Vector3(),_ln=new T.Vector3();
 /* thick, always-on-top measurement lines built from unit cylinders */
 const UCYL=new T.CylinderGeometry(1,1,1,10,1,true);UCYL.translate(0,.5,0);
 const _d=new T.Vector3(),_e=new T.Vector3(),_up=new T.Vector3(0,1,0),_q=new T.Quaternion();
@@ -3231,7 +3638,7 @@ function mvMat(m,t,out){out.identity();if(!m)return out;out.makeTranslation(-m.p
 class Eng{
  constructor(el,onPick,onMeas){
   this.el=el;this.onPick=onPick;this.onMeas=onMeas;this.cur=0;this.target=0;this.exp=0;this.expT=0;this.ghost=0;this.ghostT=0;
-  this.tg={labels:false,xray:false,cart:true,meas:true,hand:true,tint:true};this.last=performance.now();this.frags=[];this.mx=1;this.key=null;
+  this.tg={labels:false,xray:false,cart:true,meas:true,hand:true,tint:true,lig:true};this.last=performance.now();this.frags=[];this.mx=1;this.key=null;
   const R=this.renderer=new T.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.localClippingEnabled=true;R.outputEncoding=T.sRGBEncoding;el.appendChild(R.domElement);
   this.scene=new T.Scene();this.cam=new T.PerspectiveCamera(30,1,1,2000);
   const c=this.ctl=new T.OrbitControls(this.cam,R.domElement);c.enableDamping=true;c.dampingFactor=.08;c.minDistance=40;c.maxDistance=900;c.screenSpacePanning=true;
@@ -3250,7 +3657,16 @@ class Eng{
    const mesh=new T.Mesh(GEO[k],m);mesh.userData={kind:'carp',name:k};g.add(mesh);this.pickables.push(mesh);
    if(CART[k]){const cm=new T.MeshPhysicalMaterial({color:'#4da3ff',roughness:.25,metalness:0,clearcoat:.8,clearcoatRoughness:.2,transparent:true,opacity:.42,depthWrite:false});this.cartS.push(cm);const o=new T.Mesh(CART[k],cm);o.renderOrder=2;g.add(o)}});
   {const m=new T.MeshPhysicalMaterial({color:'#ffffff',vertexColors:true,roughness:.55,metalness:0,clearcoat:.25,clearcoatRoughness:.5});this.cmats.push(m);
-   this.hand=new T.Mesh(GEO.Hand,m);this.hand.userData={kind:'hand'};this.carp.add(this.hand);this.pickables.push(this.hand)}
+   /* hand: one mesh per bone so single bones can fracture or dislocate */
+   this.hand=new T.Group();this.carp.add(this.hand);this.hb={};this.hfr={};
+   HB.forEach(k=>{const g=new T.Group();g.matrixAutoUpdate=false;this.hand.add(g);const mesh=new T.Mesh(GEO[k],m);mesh.userData={kind:'hb',name:k};g.add(mesh);this.pickables.push(mesh);this.hb[k]={g,mesh}})}
+  /* ligaments and tendons */
+  this.ligM={ok:new T.MeshStandardMaterial({color:LIGC.ok,roughness:.45,emissive:LIGC.ok,emissiveIntensity:.16}),str:new T.MeshStandardMaterial({color:LIGC.str,roughness:.45,emissive:LIGC.str,emissiveIntensity:.25}),torn:new T.MeshStandardMaterial({color:LIGC.torn,roughness:.45,emissive:LIGC.torn,emissiveIntensity:.3})};
+  this.tendM=new T.MeshStandardMaterial({color:'#f1e3b8',roughness:.5,emissive:'#f1e3b8',emissiveIntensity:.1});
+  this.ligG=new T.Group();this.root.add(this.ligG);this.LB=new T.BoxGeometry(1,1,1);this.LB.translate(0,.5,0);this.LC=new T.CylinderGeometry(1,1,1,10,1);this.LC.translate(0,.5,0);this.soft=[];
+  this.ligs=LIGDEF.map(D=>{const own=D.alpha?new T.MeshStandardMaterial({color:LIGC.ok,roughness:.5,transparent:true,opacity:D.alpha,depthWrite:false,side:T.DoubleSide}):null;
+   const L=Object.assign({},D,{own});const mk=()=>{const m=new T.Mesh(D.shape==='b'?this.LB:this.LC,own||this.ligM.ok);m.visible=false;m.userData={kind:'lig',L};this.ligG.add(m);this.pickables.push(m);return m};
+   L.m1=mk();L.m2=mk();L.m3=D.via?mk():null;L.rest=D.via?D.A.p.distanceTo(D.via.p)+D.via.p.distanceTo(D.B.p):D.A.p.distanceTo(D.B.p);return L});
   this.measG=new T.Group();this.root.add(this.measG);
   this.ov={ax:new Thick(this.measG,'#e2e8f0',.2,.46,20),ax2:new Thick(this.measG,'#e2e8f0',.2,.46,20),ri:new Thick(this.measG,'#fbbf24',.42,.8,22),rh:new Thick(this.measG,'#4ade80',.36,.72,24),uv:new Thick(this.measG,'#c084fc',.36,.72,26),pt:new Thick(this.measG,'#38bdf8',.42,.8,28)};
   this.tip=document.createElement('div');this.tip.className='tip';el.appendChild(this.tip);
@@ -3271,20 +3687,23 @@ class Eng{
   this.pending=null;
   this.frags.forEach(f=>{f.cells.forEach(c=>{this.root.remove(c.g);c.mats.forEach(m=>m.dispose())});[f.caps,f.lines].forEach(o=>{if(o){this.root.remove(o);o.geometry.dispose();if(o.material!==this.capMat&&o.material!==this.lineMat)o.material.dispose()}})});
   this.pickables=this.pickables.filter(o=>o.userData.kind!=='frag'&&o.userData.kind!=='cap');
-  this.key=k;const [mk0,uf]=k.split('|'),us=uf==='1',ty=FX.TY[mk0];this.ty=ty;this.frags=[];
-  const defs=ty.frags.slice();
+  this.key=k;const [mk0,uf]=k.split('|'),us=uf==='1',HT=HTY[mk0],ty=HT?Object.assign({},HT,HT.spec||(HT.spec=HT.gen())):FX.TY[mk0];this.ty=ty;this.frags=[];
+  const defs=HT?[{id:'radius',bone:'R',nm:'Radius',cells:[[]]}].concat(ty.frags):ty.frags.slice();
   if(us){const c=FX.US.cell;defs.push({id:'ushaft',bone:'U',nm:'Ulna',cells:c.map((x,i)=>c.slice(0,i).concat([[x[0],-x[1]]]))});defs.push({id:'ust',bone:'U',nm:'Ulnar styloid fragment',cells:[c],mv:ty.ust||FX.US.mv})}
   else defs.push({id:'ulna',bone:'U',nm:'Ulna',cells:[[]]});
   let ci=0;
-  defs.forEach(fd=>{const geo=fd.bone==='R'?GEO.Radius:GEO.Ulna,f={fd,geo,M:new T.Matrix4(),Mm:new T.Matrix4(),cells:[],main:!fd.mv,ex:null,col:fd.mv?new T.Color(CORAL[ci++%CORAL.length]):new T.Color('#ffffff')};
+  defs.forEach(fd=>{const geo=fd.bone==='R'?GEO.Radius:fd.bone==='U'?GEO.Ulna:GEO[fd.bone],f={fd,geo,M:new T.Matrix4(),Mm:new T.Matrix4(),cells:[],main:fd.main!=null?fd.main:!fd.mv,hand:isH(fd.bone),ex:null,col:fd.mv&&!fd.whole?new T.Color(CORAL[ci++%CORAL.length]):new T.Color('#ffffff')};
    fd.cells.forEach(cell=>{const rest=cell.map(([kk,s])=>restPl(kk,s)),pls=rest.map(()=>new T.Plane()),g=new T.Group();g.matrixAutoUpdate=false;
     const mf=new T.MeshPhysicalMaterial({color:'#ffffff',vertexColors:true,roughness:.5,metalness:0,clearcoat:.35,clearcoatRoughness:.45,clippingPlanes:pls});
     const mb=new T.MeshBasicMaterial({color:'#9c8a66',side:T.BackSide,clippingPlanes:pls});
     const a=new T.Mesh(geo,mf),b=new T.Mesh(geo,mb);a.userData={kind:'frag',f};b.userData={kind:'frag',f,back:1};g.add(a,b);this.pickables.push(a);
-    const mats=[mf,mb];const cg=CART[fd.bone==='R'?'Radius':'Ulna'];
+    const mats=[mf,mb];const cg=fd.bone==='R'?CART.Radius:fd.bone==='U'?CART.Ulna:null;
     if(cg){const cm=new T.MeshPhysicalMaterial({color:'#4da3ff',roughness:.25,metalness:0,clearcoat:.8,clearcoatRoughness:.2,transparent:true,opacity:.42,depthWrite:false,clippingPlanes:pls});cm.visible=this.tg.cart;const o=new T.Mesh(cg,cm);o.renderOrder=2;g.add(o);mats.push(cm)}
     this.root.add(g);f.cells.push({g,rest,pls,mats,front:mf,back:mb})});
    this.frags.push(f)});
+  /* hand bones: hide the ones replaced by fragments; the others follow their ray */
+  this.hand2=!!HT;this.hfr={};HB.forEach(b=>{this.hb[b].g.visible=true;this.hb[b].g.matrix.identity()});
+  this.frags.forEach(f=>{if(f.hand){(this.hfr[f.fd.bone]=this.hfr[f.fd.bone]||[]).push(f);this.hb[f.fd.bone].g.visible=false}});
   /* caps on every fracture face; complement ("main") pieces get the faces of their neighbours */
   const secCache=new Map(),sec=(f,kk)=>{const id=f.fd.bone+kk;if(!secCache.has(id))secCache.set(id,sectionLoops(f.geo,PLS[kk].n,PLS[kk].p));return secCache.get(id)};
   const capArr=new Map(this.frags.map(f=>[f,[]]));
@@ -3303,7 +3722,7 @@ class Eng{
   this.frags.forEach(f=>{const arr=capArr.get(f);if(!arr.length)return;const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));g.computeVertexNormals();window.FXCAP.planarUV(g,.05);
    const m=new T.Mesh(g,this.capMat);m.matrixAutoUpdate=false;m.userData={kind:'cap',f};this.root.add(m);this.pickables.push(m);f.caps=m});
   /* fracture lines + crimson band */
-  ['Radius','Ulna'].forEach(b=>GEO[b].userData.band.fill(0));
+  ['Radius','Ulna'].concat(HB).forEach(b=>GEO[b].userData.band.fill(0));
   convex.forEach(F=>{const cell=F.fd.cells[0],seg=[],G=F.geo,P=G.attributes.position.array,band=G.userData.band;
    cell.forEach(([kk,s],i)=>{const cons=cell.filter((_,j)=>j!==i).map(([k2,s2])=>restPl(k2,s2)),pl=restPl(kk,1);
     sec(F,kk).forEach(loop=>{for(let a=0;a<loop.length;a++){const p=loop[a],q=loop[(a+1)%loop.length],mid=p.clone().lerp(q,.5);if(cons.every(c=>c.distanceToPoint(mid)>-.05)){const o=.14;seg.push(p.x+p.n.x*o,p.y+p.n.y*o,p.z+p.n.z*o,q.x+q.n.x*o,q.y+q.n.y*o,q.z+q.n.z*o)}}});
@@ -3311,7 +3730,8 @@ class Eng{
    if(seg.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(seg,3));const l=new T.LineSegments(g,this.lineMat);l.matrixAutoUpdate=false;l.renderOrder=3;this.root.add(l);F.lines=l}});
   this.paint();
   /* exploded-view directions */
-  this.frags.forEach(f=>{if(f.main){f.ex=f.fd.bone==='U'?V(-4,0,0):null;return}const c=V(0,0,0),m=V(0,0,0);let nc=0,nm=0;const P=f.geo.attributes.position.array,v=V(0,0,0);
+  this.frags.forEach(f=>{if(f.hand){if(f.main||f.fd.whole||!f.fd.cells[0].length){f.ex=null;return}const P=f.geo.attributes.position.array,v=V(0,0,0),c=V(0,0,0);let nc=0;for(let j=0;j<P.length;j+=3){v.set(P[j],P[j+1],P[j+2]);if(f.fd.cells.some(cl=>inCell(v,cl))){c.add(v);nc++}}if(!nc){f.ex=null;return}c.multiplyScalar(1/nc).sub(VA(HF[f.fd.bone].c));f.ex=c.lengthSq()>1e-6?c.normalize().multiplyScalar(3.5):null;return}
+   if(f.main){f.ex=f.fd.bone==='U'?V(-4,0,0):null;return}const c=V(0,0,0),m=V(0,0,0);let nc=0,nm=0;const P=f.geo.attributes.position.array,v=V(0,0,0);
    const main=this.frags.find(q=>q.main&&q.fd.bone===f.fd.bone);
    for(let j=0;j<P.length;j+=9){v.set(P[j],P[j+1],P[j+2]);if(v.y<-40)continue;if(inCell(v,f.fd.cells[0])){c.add(v);nc++}else if(main){m.add(v);nm++}}
    if(nc)c.multiplyScalar(1/nc);if(nm)m.multiplyScalar(1/nm);const d=c.sub(m);d.y=Math.max(d.y,0)+1.5;f.ex=d.normalize().multiplyScalar(7)});
@@ -3321,8 +3741,10 @@ class Eng{
   this.steps=(ty.steps||[]).map(([a,b])=>{const pa=VA(a),pb=VA(b);return{a:pa,b:pb,fa:own(pa,'R'),fb:own(pb,'R')}});
   this.pins.forEach(p=>{if(p.bone==='R'||p.bone==='U')p.f=own(p.rest,p.bone)});
   this.ex0=ty.extra||[];this.setXray(this.tg.xray);this.setTint();this.mlast=null;
+  this.resolveLigs();this.buildSoft();
+  if(this.hand2)this.view(ty.view||'h34');else if(this.wasH)this.view('home');this.wasH=this.hand2;
  }
- paint(){['Radius','Ulna'].forEach(b=>{const g=GEO[b],{B,band}=g.userData,a=g.attributes.color.array;
+ paint(){['Radius','Ulna'].concat(HB).forEach(b=>{const g=GEO[b],{B,band}=g.userData,a=g.attributes.color.array;
   const xr=this.tg.xray;for(let i=0;i<band.length;i++){const k=xr?0:band[i]*.9;a[i*3]=B[i*3]*(1-k)+CRIM.r*k;a[i*3+1]=B[i*3+1]*(1-k)+CRIM.g*k;a[i*3+2]=B[i*3+2]*(1-k)+CRIM.b*k}g.attributes.color.needsUpdate=true})}
  setTint(){this.frags.forEach(f=>f.cells.forEach(c=>c.front.color.copy(this.tg.tint?f.col:new T.Color('#ffffff'))))}
  setXray(on){const op=on?.28:1;
@@ -3336,20 +3758,71 @@ class Eng{
   ['Sigmoid notch (DRUJ)','sigmoid','R',v(L.sig).add(V(-1,0,0))],['Volar rim','volarrim','R',v(L.vrim).add(V(0,0,1.5))],['Ulnar head','uhead','U',v(L.udome).add(V(1,-3,3))],['Ulnar styloid','ustyloid','U',v(L.ust).add(V(-1,1,0))],
   ...CARP.map(k=>[k,k,k,v(L['c_'+k])])];
   this.pins=P.map(([t,key,bone,rest])=>{const d=document.createElement('div');d.className='pin';d.textContent=t;this.el.appendChild(d);d.addEventListener('click',e=>{e.stopPropagation();this.onPick({key,frag:null})});return{d,key,bone,rest,f:null}});
+  this.hpins=HB.map(b=>{const d=document.createElement('div');d.className='pin';d.textContent=HNAME(b);this.el.appendChild(d);d.addEventListener('click',e=>{e.stopPropagation();const z=HZONE[b.slice(0,2)][1];this.onPick({key:'hb',b,nm:HNAME(b),zd:z[2],frag:null})});return{d,b,rest:HS(b,.5,[0,.6,.8],2.5),f:null}});
   this.mpins={};['ri','pt','rh','uv'].forEach(k=>{const d=document.createElement('div');d.className='pin mtag '+k;this.el.appendChild(d);this.mpins[k]=d})}
+ resolveLigs(){const own=(b,p)=>{if(b==='R'||b==='U')return this.frags.find(f=>f.fd.bone===b&&f.fd.cells.some(c=>inCell(p,c)))||null;const fs=this.hfr[b];return fs?fs.find(f=>f.fd.cells.some(c=>inCell(p,c)))||null:null};this.ownH=own;const ownL=(b,p)=>{const f=own(b,p);return f&&f.fd.noLig?(this.hfr[b]||[]).find(g=>g.fd.main)||null:f};
+  const st=this.ty.lig||{},torn=st.torn||[],str=st.str||[];
+  this.ligs.forEach(L=>{L.fA=ownL(L.A.b,L.A.p);L.fB=ownL(L.B.b,L.B.p);L.fV=L.via?ownL(L.via.b,L.via.p):null;L.torn=torn.includes(L.id)||torn.includes(L.kind);L.str=str.includes(L.id)||str.includes(L.kind)});
+  this.hpins.forEach(p=>{p.f=own(p.b,p.rest)})}
+ matOf(b,f,out){if(f)return out.copy(f.M);if(b==='R'||b==='U')return out.identity();if(this.cb[b])return out.multiplyMatrices(this.carp.matrix,this.cb[b].matrix);if(this.hb[b])return out.multiplyMatrices(this.carp.matrix,this.hb[b].g.matrix);return out.identity()}
+ ptOf(b,p,f,out){return out.copy(p).applyMatrix4(this.matOf(b,f,_lmat))}
+ band(L,a,b,m,nW){const d=_ld.subVectors(b,a),len=d.length();if(len<1e-3){m.visible=false;return}d.multiplyScalar(1/len);
+  const z=_lz;if(nW){z.copy(nW).addScaledVector(d,-nW.dot(d))}else z.set(0,0,0);if(z.lengthSq()<1e-6){z.set(0,0,1).addScaledVector(d,-d.z);if(z.lengthSq()<1e-6)z.set(1,0,0).addScaledVector(d,-d.x)}z.normalize();const x=_lx.crossVectors(d,z);
+  _lm4.makeBasis(x,d,z);m.quaternion.setFromRotationMatrix(_lm4);m.position.copy(a);if(L.shape==='b')m.scale.set(L.w,len,L.t);else m.scale.set(L.r,len,L.r);m.visible=true}
+ updLigs(t){const show=this.tg.lig&&this.ghost<.5,act=t>.12;
+  this.ligs.forEach(L=>{const ms=[L.m1,L.m2,L.m3];if(!show){ms.forEach(m=>{if(m)m.visible=false});return}
+   const pA=this.ptOf(L.A.b,L.A.p,L.fA,_la),pB=this.ptOf(L.B.b,L.B.p,L.fB,_lb),pV=L.via?this.ptOf(L.via.b,L.via.p,L.fV,_lv):null;
+   const nW=L.nrm?_ln.copy(L.nrm).transformDirection(this.matOf(L.A.b,L.fA,_lmat)):null;
+   const len=pV?pA.distanceTo(pV)+pV.distanceTo(pB):pA.distanceTo(pB);
+   const over=act&&!L.own&&len>L.rest*1.6&&len-L.rest>3;
+   if((L.torn&&act)||over){const k=L.rest*.4;L.stNow='torn';
+    if(this.ty.stener&&L.id==='MCP1_UCL'){const F=HF.MC1,dir=VA(HK.Wd(F,[-.8,.35,-.5])).transformDirection(this.matOf('MC1',L.fA,_lmat)),off=VA(HK.Wd(F,[0,0,-1])).transformDirection(this.matOf('MC1',L.fA,_lmat));
+     const a0=pA.clone().addScaledVector(off,2.2);this.band(L,a0,a0.clone().addScaledVector(dir,k*1.1),L.m1,nW)}
+    else{const q=pV||pB;this.band(L,pA,pA.clone().lerp(q,Math.min(.45,k/Math.max(1e-3,pA.distanceTo(q)))),L.m1,nW)}
+    const q2=pV||pA;this.band(L,pB,pB.clone().lerp(q2,Math.min(.45,k/Math.max(1e-3,pB.distanceTo(q2)))),L.m2,nW);
+    if(!L.own){L.m1.material=L.m2.material=this.ligM.torn}if(L.m3)L.m3.visible=false;return}
+   L.m2.visible=false;const s=(L.str&&act)||(len>L.rest*1.15&&len-L.rest>1.2);L.stNow=s?'str':'ok';const mat=L.own||(s?this.ligM.str:this.ligM.ok);
+   if(pV){this.band(L,pA,pV,L.m1,nW);this.band(L,pV,pB,L.m3,nW);L.m3.material=mat}else this.band(L,pA,pB,L.m1,nW);L.m1.material=mat});
+  this.updSoft(t)}
+ clearSoft(){(this.soft||[]).forEach(S=>{S.ms.forEach(m=>{this.ligG.remove(m);const i=this.pickables.indexOf(m);if(i>=0)this.pickables.splice(i,1)});if(S.mat)S.mat.dispose()});this.soft=[]}
+ buildSoft(){this.clearSoft();const own=this.ownH;
+  (this.ty.soft||[]).forEach(S0=>{const S=Object.assign({},S0,{ms:[]});
+   const mk=mat=>{const m=new T.Mesh(S.band?this.LB:this.LC,mat);m.visible=false;m.userData={kind:'lig',L:S};this.ligG.add(m);this.pickables.push(m);S.ms.push(m);return m};
+   if(S.band){S.mat=new T.MeshStandardMaterial({color:'#e8dcc0',roughness:.6,transparent:true,opacity:S.alpha||.5,depthWrite:false,side:T.DoubleSide});mk(S.mat);S.shape='b';
+    S.pa={b:S.A[0],p:S.A[1],f:own(S.A[0],S.A[1])};S.pb={b:S.B[0],p:S.B[1],f:own(S.B[0],S.B[1])}}
+   else{const pts=S.path.map(([b,p])=>({b,p,f:null})),n=pts.length;if(S.torn)pts[n-1].b=pts[n-2].b;pts.forEach(q=>{q.f=own(q.b,q.p)});S.pts=pts;S.shape='c';S.r=S.r||1.05;for(let i=0;i<n;i++)mk(this.tendM)}
+   this.soft.push(S)})}
+ updSoft(t){const show=this.tg.lig&&this.ghost<.5;
+  this.soft.forEach(S=>{if(!show){S.ms.forEach(m=>{m.visible=false});return}
+   if(S.band){this.band(S,this.ptOf(S.pa.b,S.pa.p,S.pa.f,_la),this.ptOf(S.pb.b,S.pb.p,S.pb.f,_lb),S.ms[0],null);return}
+   const W=S.pts.map(q=>this.ptOf(q.b,q.p,q.f,new T.Vector3())),n=W.length,arc=[0];for(let i=1;i<n;i++)arc.push(arc[i-1]+W[i].distanceTo(W[i-1]));const Lt=arc[n-1];
+   let Lv=Lt;if(S.ret){const tt=clamp(t,0,1);Lv=S.ret.mm!=null?Lt-S.ret.mm*tt:Lt-(Lt-arc[S.ret.to])*tt}
+   const red=S.torn&&t>.12?Math.min(3,Lv*.3):0,pt=x=>{for(let i=0;i<n-1;i++)if(x<=arc[i+1]+1e-6)return W[i].clone().lerp(W[i+1],(x-arc[i])/Math.max(1e-6,arc[i+1]-arc[i]));return W[n-1].clone()};
+   for(let i=0;i<n-1;i++){const m=S.ms[i],e=Math.min(arc[i+1],Lv-red);if(e<=arc[i]+1e-3){m.visible=false;continue}m.material=this.tendM;this.band(S,W[i],pt(e),m,null)}
+   const ms=S.ms[n-1];if(red>0){ms.material=this.ligM.torn;this.band(S,pt(Lv-red),pt(Lv),ms,null)}else ms.visible=false})}
+ hview(n,now){const ty=this.ty||{},mx=this.mx||1;let tgt,dir,dist;
+  if(n==='hwhole'||!ty.focus){tgt=V(-22,92,8);dir=n==='hvol'?V(-.08,.12,1):V(.08,.12,-1);dist=360}
+  else{const F=HF[ty.focus],side=RAYOF[ty.focus][0]<=2?1:-1,d=VA(F.d),r=VA(F.r).multiplyScalar(side),a=VA(F.a);tgt=VA(HK.W(F,[ty.ft==null?.5:ty.ft,0,0]));
+   dir=n==='h34'&&ty.vw?VA(ty.vw):n==='h34'&&ty.vd?VA(HK.Wd(F,ty.vd)):({hpa:d.clone().addScaledVector(a,-.12),hvol:d.clone().negate().addScaledVector(a,-.12),hlat:r.clone().addScaledVector(d,.15).addScaledVector(a,-.05),hobl:d.clone().add(r).addScaledVector(a,-.1)})[n]||d.clone().multiplyScalar(.75).add(r.clone().multiplyScalar(.6)).addScaledVector(a,-.35);
+   dist=clamp(55+1.75*(ty.span||F.L),90,250)}
+  dir.normalize();dir.x*=mx;tgt.x*=mx;const pos=dir.multiplyScalar(dist).add(tgt);
+  if(now){this.cam.position.copy(pos);this.ctl.target.copy(tgt);this.ca=null;return}this.ca={p0:this.cam.position.clone(),t0:this.ctl.target.clone(),p1:pos,t1:tgt,s:performance.now()}}
  setPtr(e){const b=this.renderer.domElement.getBoundingClientRect();this.px=e.clientX-b.left;this.py=e.clientY-b.top;this.ndc.set(this.px/b.width*2-1,-(this.py/b.height)*2+1)}
  hit(){this.ray.setFromCamera(this.ndc,this.cam);
-  const ok=h=>{const o=h.object;if(!o.visible||!o.material.visible)return false;if(o.userData.kind==='hand'&&!this.hand.visible)return false;const cp=o.material.clippingPlanes;if(cp)for(const pl of cp)if(pl.distanceToPoint(h.point)<0)return false;return true};
+  const ok=h=>{const o=h.object;if(!o.visible||!o.material.visible)return false;if(o.userData.kind==='hb'&&(!this.hand.visible||!o.parent.visible))return false;const cp=o.material.clippingPlanes;if(cp)for(const pl of cp)if(pl.distanceToPoint(h.point)<0)return false;return true};
   const h=this.ray.intersectObjects(this.pickables,false).find(ok);if(!h)return null;const u=h.object.userData;
   if(u.kind==='cap')return{key:'fx',frag:u.f.fd};
   if(u.kind==='carp')return{key:u.name,frag:null};
+  if(u.kind==='lig')return{key:'lig',L:u.L,frag:null};
+  if(u.kind==='hb'){const b=u.name,M=this.carp.matrix.clone().multiply(this.hb[b].g.matrix),rest=h.point.clone().applyMatrix4(this.root.matrixWorld.clone().multiply(M).invert()),z=hzone(b,rest);return{key:'hb',b,nm:HNAME(b)+' · '+z[1],zd:z[2],frag:null}}
   if(u.kind==='hand'){const vi=GEO.Hand.index.array[h.faceIndex*3];let nm='Hand';for(const [o,n] of MS.parts)if(vi>=o)nm=n;return{key:'hand',frag:null,nm}}
   const rest=h.point.clone().applyMatrix4(this.root.matrixWorld.clone().multiply(u.f.M).invert());
+  if(u.f.hand){const b=u.f.fd.bone,z=hzone(b,rest);return{key:'hb',b,nm:HNAME(b)+' · '+z[1],zd:z[2],frag:u.f.main&&!u.f.fd.mv?null:u.f.fd}}
   return{key:u.f.fd.bone==='R'?zoneR(rest):zoneU(rest),frag:u.f.main?null:u.f.fd}}
  hover(){this.dirty=false;const h=this.hit();if(!h){this.tip.style.display='none';return}
-  const nm=h.key==='fx'?'Fracture surface':h.nm||INFO[h.key][0];this.tip.innerHTML=`<b>${nm}</b>${h.frag?`<span>${h.frag.nm}</span>`:''}`;
+  const nm=h.key==='fx'?'Fracture surface':h.key==='lig'?LIGNAME(h.L):h.nm||INFO[h.key][0];this.tip.innerHTML=`<b>${nm}</b>${h.frag?`<span>${h.frag.nm}</span>`:''}`;
   const W=this.el.clientWidth,H=this.el.clientHeight;this.tip.style.display='block';this.tip.style.left=clamp(this.px+14,6,W-this.tip.offsetWidth-6)+'px';this.tip.style.top=clamp(this.py+14,6,H-this.tip.offsetHeight-6)+'px'}
- view(n,now){const mx=this.mx||1,W={home:[V(.62,.3,.73),V(-4,3,2),190],ap:[V(0,.02,1),V(-6,2,2),185],lat:[V(1,.03,.02),V(-4,2,2),185],art:[V(0,1,.12),V(-6,0,2),150],hand:[V(.35,.25,.9),V(-8,45,10),420]}[n];
+ view(n,now){if(HVIEW[n]){this.ghostT=0;this.hview(n,now);return}const mx=this.mx||1,W={home:[V(.62,.3,.73),V(-4,3,2),190],ap:[V(0,.02,1),V(-6,2,2),185],lat:[V(1,.03,.02),V(-4,2,2),185],art:[V(0,1,.12),V(-6,0,2),150],hand:[V(.35,.25,.9),V(-8,45,10),420]}[n];
   this.ghostT=n==='art'?1:0;
   const dv=W[0].clone();dv.x*=mx;const tgt=W[1].clone();tgt.x*=mx;const pos=dv.normalize().multiplyScalar(W[2]).add(tgt);
   if(now){this.cam.position.copy(pos);this.ctl.target.copy(tgt);this.ca=null;return}this.ca={p0:this.cam.position.clone(),t0:this.ctl.target.clone(),p1:pos,t1:tgt,s:performance.now()}}
@@ -3361,32 +3834,35 @@ class Eng{
  dispose(){cancelAnimationFrame(this.raf);this.raf=null;if(this.ro)this.ro.disconnect();
   this.frags.forEach(f=>{f.cells.forEach(c=>{this.root.remove(c.g);c.mats.forEach(m=>m.dispose())});[f.caps,f.lines].forEach(o=>{if(o){this.root.remove(o);o.geometry.dispose()}})});this.frags=[];
   this.cmats.forEach(m=>m.dispose());this.cartS.forEach(m=>m.dispose());this.capMat.dispose();this.lineMat.dispose();
+  this.clearSoft();this.ligs.forEach(L=>{if(L.own)L.own.dispose()});Object.values(this.ligM).forEach(m=>m.dispose());this.tendM.dispose();this.LB.dispose();this.LC.dispose();
   Object.values(this.ov||{}).forEach(t=>{if(t&&t.dispose)t.dispose()});if(this.ctl&&this.ctl.dispose)this.ctl.dispose();
   this.renderer.dispose();if(this.renderer.forceContextLoss)this.renderer.forceContextLoss();
-  [this.renderer.domElement,this.tip,...this.pins.map(p=>p.d),...Object.values(this.mpins||{})].forEach(d=>{if(d&&d.parentNode)d.parentNode.removeChild(d)})}
+  [this.renderer.domElement,this.tip,...this.pins.map(p=>p.d),...(this.hpins||[]).map(p=>p.d),...Object.values(this.mpins||{})].forEach(d=>{if(d&&d.parentNode)d.parentNode.removeChild(d)})}
  tick(){if(!this.el.clientWidth)return;
   const now=performance.now(),dt=Math.min(.05,(now-this.last)/1000);this.last=now;
   this.cur+=(this.target-this.cur)*Math.min(1,dt*(this.pending?7:4.5));if(Math.abs(this.target-this.cur)<4e-4)this.cur=this.target;
   if(this.pending&&this.cur<.02){this.cur=0;const k=this.pending,r=this.resume;this.build(k);this.target=r}
   this.exp+=(this.expT-this.exp)*Math.min(1,dt*6);this.ghost+=(this.ghostT-this.ghost)*Math.min(1,dt*5);
   const t=ease(this.cur),e=ease(this.exp);
-  this.frags.forEach(f=>{mvMat(f.fd.mv,t,f.Mm);f.M.copy(f.Mm);if(f.ex&&e>0)f.M.premultiply(_m.makeTranslation(f.ex.x*e,f.ex.y*e,f.ex.z*e));
+  if(this.hand2){for(const r in HK.RAYS){let PM=null;HK.RAYS[r].forEach(b=>{const fs=this.hfr[b];if(fs){fs.forEach(f=>{mvMat(f.fd.mv,t,f.Mm);if(PM)f.Mm.premultiply(PM)});const dd=fs.find(f=>f.fd.dist);if(dd)PM=dd.Mm}else{const m=this.hb[b].g.matrix;if(PM)m.copy(PM);else m.identity()}})}}
+  this.frags.forEach(f=>{if(!f.hand)mvMat(f.fd.mv,t,f.Mm);f.M.copy(f.Mm);if(f.ex&&e>0)f.M.premultiply(_m.makeTranslation(f.ex.x*e,f.ex.y*e,f.ex.z*e));
    const Mw=this.root.matrix.clone().multiply(f.M);f.cells.forEach(c=>{c.g.matrix.copy(f.M);c.rest.forEach((pl,i)=>c.pls[i].copy(pl).applyMatrix4(Mw))});if(f.caps)f.caps.matrix.copy(f.M);if(f.lines)f.lines.matrix.copy(f.M)});
   const cp=this.ty.carpus,CM=this.carp.matrix;
   if(!cp)CM.identity();else if(cp.follow){const ff=this.frags.find(f=>f.fd.id===cp.follow);CM.copy(ff?ff.Mm:CM.identity())}else mvMat(cp.mv,t,CM);
-  if(e>0)CM.premultiply(_m.makeTranslation(0,13*e,0));
+  if(e>0&&!this.hand2)CM.premultiply(_m.makeTranslation(0,13*e,0));
   const CMi=CM.clone().invert();CARP.forEach(k=>this.cb[k].matrix.identity());
   this.ex0.forEach(x=>{const Mx=mvMat(x.mv,t,new T.Matrix4()),Ms=CMi.clone().multiply(Mx).multiply(CM);x.bones.forEach(b=>this.cb[b].matrix.copy(Ms))});
   /* articular view: ghost the carpus so the radial joint surface is visible */
-  this.hand.visible=this.tg.hand&&this.ghost<.5;const gop=this.tg.xray?.28:1-.86*this.ghost;this.cmats.forEach(m=>{const tr=gop<.999;if(m.transparent!==tr){m.transparent=tr;m.needsUpdate=true}m.opacity=gop;m.depthWrite=gop>.6});this.cartS.forEach(m=>{m.opacity=.42*(1-.75*this.ghost)});
+  this.hand.visible=(this.hand2||this.tg.hand)&&this.ghost<.5;const gop=this.tg.xray?.28:1-.86*this.ghost;this.cmats.forEach(m=>{const tr=gop<.999;if(m.transparent!==tr){m.transparent=tr;m.needsUpdate=true}m.opacity=gop;m.depthWrite=gop>.6});this.cartS.forEach(m=>{m.opacity=.42*(1-.75*this.ghost)});
   if(this.ca){const k=ease((now-this.ca.s)/900);this.cam.position.lerpVectors(this.ca.p0,this.ca.p1,k);this.ctl.target.lerpVectors(this.ca.t0,this.ca.t1,k);if(k>=1)this.ca=null}
-  this.ctl.update();this.scene.updateMatrixWorld();
+  this.ctl.update();this.updLigs(t);this.scene.updateMatrixWorld();
   const M=this.measure();
   const df=(p,q,e)=>(p==null)!==(q==null)||(p!=null&&Math.abs(p-q)>e);
   if(!this.mlast||df(M.RI,this.mlast.RI,.05)||df(M.PT,this.mlast.PT,.05)||df(M.RH,this.mlast.RH,.02)||df(M.UV,this.mlast.UV,.02)||df(M.step,this.mlast.step,.02)){this.mlast=M;this.onMeas(M)}
   const W=this.el.clientWidth,H=this.el.clientHeight,place=(d,p,vis)=>{if(vis){const v=p.applyMatrix4(this.root.matrix).project(this.cam);if(v.z>1||v.z<-1)vis=false;else d.style.transform=`translate(${(v.x*.5+.5)*W-6}px,${(-v.y*.5+.5)*H}px) translateY(-50%)`}d.style.display=vis?'flex':'none'};
-  this.pins.forEach(p=>{let q=p.rest.clone();if(p.bone==='R'||p.bone==='U'){if(p.f)q.applyMatrix4(p.f.M)}else q.applyMatrix4(this.cb[p.bone].matrix).applyMatrix4(this.carp.matrix);place(p.d,q,this.tg.labels&&!(this.ghost>.5&&CARP.includes(p.bone)))});
-  {const on=this.tg.meas,vd=this.cam.position.clone().sub(this.ctl.target).normalize(),sm=(a,b,x)=>{const k=clamp((x-a)/(b-a),0,1);return k*k*(3-2*k)};
+  this.pins.forEach(p=>{let q=p.rest.clone();if(p.bone==='R'||p.bone==='U'){if(p.f)q.applyMatrix4(p.f.M)}else q.applyMatrix4(this.cb[p.bone].matrix).applyMatrix4(this.carp.matrix);place(p.d,q,this.tg.labels&&!(this.ghost>.5&&CARP.includes(p.bone))&&!(this.hand2&&(p.bone==='R'||p.bone==='U'||(this.ty.focus&&this.ty.focus!=='MC1'))))});
+  {const fr=this.hand2&&this.ty.focus?RAYOF[this.ty.focus][0]:0;this.hpins.forEach(p=>{const r=RAYOF[p.b];const vis=this.tg.labels&&this.hand.visible&&(this.hand2?(fr?r[0]===fr:r[1]===0):false);let q=null;if(vis)q=this.ptOf(p.b,p.rest,p.f,new T.Vector3());place(p.d,q||V(0,0,0),vis)})}
+  {const on=this.tg.meas&&!this.hand2,vd=this.cam.position.clone().sub(this.ctl.target).normalize(),sm=(a,b,x)=>{const k=clamp((x-a)/(b-a),0,1);return k*k*(3-2*k)};
    const oRI=on?sm(.28,.62,Math.abs(vd.z)):0,oPT=on?sm(.28,.62,Math.abs(vd.x)):0,O=this.ov,mp=this.mpins;Object.values(O).forEach(t=>t.begin());
    const {sty,uc,dr,vr,ud}=M.pts,A=VA(LM.axis40),zc=(uc.z+sty.z)/2,xc=(dr.x+vr.x)/2;
    if(oRI>.02){O.ax.dash(V(A.x,-48,zc),V(A.x,14,zc),2.6,1.8);
@@ -3410,27 +3886,43 @@ const fmt=(v,u,dp)=>v==null?'—':(dp?v.toFixed(dp):Math.round(v))+u;
 function App(){
  const host=useRef(),eng=useRef(),dr=useRef(0);
  const [side,setSide]=useState('R'),[open,setOpen]=useState(()=>window.innerWidth>700&&window.innerHeight>560),[sys,setSys]=useState('fer'),[mk,setMk]=useState('normal'),[us,setUs]=useState(false),[d,setD]=useState(0),[play,setPlay]=useState(false),[ex,setEx]=useState(0);
- const [tg,setTg]=useState({labels:false,xray:false,cart:true,meas:true,hand:true,tint:true}),xr0=useRef(null),[sel,setSel]=useState(null),[m,setM]=useState(null),[err,setErr]=useState(false),[cmp,setCmp]=useState(false);
- dr.current=d;
+ const [reg,setReg]=useState('dr'),[hsys,setHsys]=useState('th'),[hk,setHk]=useState('hnormal');
+ const [tg,setTg]=useState({labels:false,xray:false,cart:true,meas:true,hand:true,tint:true,lig:true}),xr0=useRef(null),[sel,setSel]=useState(null),[m,setM]=useState(null),[err,setErr]=useState(false),[cmp,setCmp]=useState(false);
+ dr.current=d;const hand=reg==='hand';
  useEffect(()=>{try{eng.current=new Eng(host.current,h=>setSel(h),v=>setM({RI:v.RI,PT:v.PT,RH:v.RH,UV:v.UV,step:v.step}))}catch(e){console.error(e);setErr(true)}return()=>{if(eng.current){eng.current.dispose();eng.current=null}}},[]);
  useEffect(()=>{eng.current&&eng.current.setSide(side)},[side]);
- useEffect(()=>{eng.current&&eng.current.setType(mk,us);setSel(null)},[mk,us]);
+ useEffect(()=>{eng.current&&eng.current.setType(hand?hk:mk,hand?false:us);setSel(null)},[mk,us,hk,reg]);
  useEffect(()=>{eng.current&&eng.current.setTarget(d)},[d]);
  useEffect(()=>{eng.current&&(eng.current.expT=ex)},[ex]);
  useEffect(()=>{eng.current&&eng.current.setToggles(tg)},[tg]);
  useEffect(()=>{if(!play)return;let raf,last=performance.now();const step=t=>{const dt=Math.min(.05,(t-last)/1000);last=t;const n=Math.min(1,dr.current+dt/2.2);setD(n);dr.current=n;if(n>=1){setPlay(false);return}raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step);return()=>cancelAnimationFrame(raf)},[play]);
  const XRK=['cart','tint'],setXr=on=>{if(on){xr0.current=Object.fromEntries(XRK.map(k=>[k,tg[k]]));setTg({...tg,xray:true,...Object.fromEntries(XRK.map(k=>[k,false]))})}else{setTg({...tg,xray:false,...(xr0.current||{})});xr0.current=null}};
  const pick=(k,u)=>{setPlay(false);setMk(k);setUs(k==='normal'?false:(u===undefined?DEFUS(k):!!u));setD(k==='normal'?0:1)};
+ const hpick=k=>{setPlay(false);setHk(k);setD(k==='hnormal'?0:1)};
+ const switchReg=r=>{if(r===reg)return;setPlay(false);setSel(null);setReg(r);setD(r==='hand'?(hk==='hnormal'?0:1):(mk==='normal'?0:1))};
  const I=TYS[mk],nl=mk==='normal',S=SYS.find(s=>s.k===sys),fr=nl?0:fryOf(mk,us),sideW=side==='L'?'Left':'Right';
+ const HI=HTY[hk],hnl=hk==='hnormal',HSY=HSYS.find(s=>s.k===hsys);
  const inT=t=>t.ep.some(([k,l,u])=>k===mk&&(u===undefined||(!!u)===us)),curT=nl?null:S.types.find(inT),pickT=t=>{if(inT(t))return;const e=t.ep.find(([k])=>k===mk)||t.ep[0];pick(e[0],e[2])};
+ const hinT=t=>t.ep.some(([k])=>k===hk),hcurT=hnl?null:HSY.types.find(hinT),hpickT=t=>{if(hinT(t))return;hpick(t.ep[0][0])};
  const clsLine=nl?I.sub:`Fernandez ${I.fer} · Frykman ${RN[fr]} · AO/OTA ${I.code}`;
  const playBtn=()=>{if(play){setPlay(false);return}if(d>=.999){setD(0);dr.current=0}setPlay(true)};
  const view=k=>{eng.current&&eng.current.view(k)};
+ const lstate=L=>{const e=eng.current;if(!e||!L)return null;const tt=e.cur>.12;if((L.torn&&tt)||L.stNow==='torn')return['Torn','p-rd'];if(L.kind==='TERM'||L.kind==='FDP'||L.kind==='ADD')return null;if(L.stNow==='str')return['Stretched','p-am'];return['Intact','p-cy']};
  let fp;
- if(sel){const fx=sel.key==='fx',inf=fx?null:INFO[sel.key];
-  fp=html`<div className="fp"><button className="back" onClick=${()=>setSel(null)}>‹ Fracture summary</button><button className="x" aria-label="Close" onClick=${()=>setSel(null)}>×</button>
-   <b className="t">${fx?'Fracture surface':sel.nm||inf[0]}</b>${sel.frag?html`<span className="pill p-rd">${sel.frag.nm}</span>`:null}
-   <p>${fx?(nl?'':I.d):inf[1]}</p>${fx&&!nl?html`<dl><dt className="k-cx">Watch for</dt><dd>${I.cx}</dd></dl>`:null}</div>`}
+ if(sel){const fx=sel.key==='fx',lg=sel.key==='lig',hb=sel.key==='hb';
+  let title,body,pill=null;
+  if(lg){const L=sel.L,inf=LIGINFO[L.kind];title=LIGNAME(L);body=inf[1];const st=lstate(L);if(st)pill=html`<span className=${'pill '+st[1]}>${st[0]}</span>`}
+  else if(hb){title=sel.nm;body=sel.zd;if(sel.frag)pill=html`<span className="pill p-rd">${sel.frag.nm}</span>`}
+  else{const inf=fx?null:INFO[sel.key];title=fx?'Fracture surface':sel.nm||inf[0];body=fx?(hand?(hnl?'':HI.d):(nl?'':I.d)):inf[1];if(sel.frag)pill=html`<span className="pill p-rd">${sel.frag.nm}</span>`}
+  const cx=fx?(hand?(hnl?null:HI.cx):(nl?null:I.cx)):null;
+  fp=html`<div className="fp"><button className="back" onClick=${()=>setSel(null)}>‹ ${hand?'Injury summary':'Fracture summary'}</button><button className="x" aria-label="Close" onClick=${()=>setSel(null)}>×</button>
+   <b className="t">${title}</b>${pill}<p>${body}</p>${cx?html`<dl><dt className="k-cx">Watch for</dt><dd>${cx}</dd></dl>`:null}</div>`}
+ else if(hand)fp=html`<div className=${'fp'+(open?'':' min')}><button className="hdr" aria-expanded=${open} onClick=${()=>setOpen(!open)}><b>${HI.t}</b><span>${HI.line}</span><i>${open?'−':'+'}</i></button>
+  ${open?(hnl?html`<p>${HI.d}</p><dl><dt className="k-info">Key points</dt><dd><ul className="nl">${HI.norms.map(([a,b])=>html`<li key=${a}><b>${a}:</b> ${b}</li>`)}</ul></dd><dt className="k-info">Key landmarks</dt><dd>${HI.marks}</dd></dl>`
+   :html`<p>${HI.d}</p><dl><dt className="k-mech">Mechanism and deforming forces</dt><dd>${HI.mech}</dd><dt className="k-xr">Key radiographic features</dt><dd><ul className="nl">${HI.rad.map(r=>html`<li key=${r}>${r}</li>`)}</ul></dd>
+    <dt className="k-cls">Classification</dt><dd><table className="cls"><tbody>${HI.cls.map(([a,b])=>html`<tr key=${a}><th>${a}</th><td>${b}</td></tr>`)}</tbody></table></dd>
+    ${HI.lim?html`<dt className="k-xr">Acceptable limits</dt><dd><ul className="nl">${HI.lim.map(([a,b])=>html`<li key=${a}><b>${a}:</b> ${b}</li>`)}</ul></dd>`:null}
+    <dt className="k-tx">Treatment</dt><dd>${HI.tx}</dd><dt className="k-cx">Watch for</dt><dd>${HI.cx}</dd></dl>`):null}</div>`;
  else fp=html`<div className=${'fp'+(open?'':' min')}><button className="hdr" aria-expanded=${open} onClick=${()=>setOpen(!open)}><b>${I.t}</b><span>${clsLine}</span><i>${open?'−':'+'}</i></button>
   ${open?(nl?html`<p>${I.d}</p><dl><dt className="k-xr">Radiographic norms</dt><dd><ul className="nl">${I.norms.map(([a,b])=>html`<li key=${a}><b>${a}:</b> ${b}</li>`)}</ul></dd><dt className="k-info">Key landmarks</dt><dd>${I.marks}</dd></dl>`
    :html`<p>${I.d}</p><dl><dt className="k-mech">Mechanism of injury</dt><dd>${I.mech}</dd><dt className="k-xr">Key radiographic features</dt><dd><ul className="nl">${I.rad.map(r=>html`<li key=${r}>${r}</li>`)}${us?html`<li key="us">Ulnar styloid fracture (TFCC attachment) — check DRUJ stability</li>`:null}</ul></dd>
@@ -3441,17 +3933,13 @@ function App(){
  const ptTxt=m?(Math.abs(m.PT)<.5?'0°':`${Math.abs(Math.round(m.PT))}° ${m.PT<0?'dorsal':'volar'}`):'—';
  const rows=[['Radial inclination',m?fmt(m.RI,'°'):'—','22° (21–25°)',bad.RI],['Palmar tilt',ptTxt,'11° volar',bad.PT],['Radial height',m?fmt(m.RH,' mm',1):'—','11–12 mm',bad.RH],['Ulnar variance',m?(m.UV>0?'+':'')+m.UV.toFixed(1)+' mm':'—','0 ± 2 mm',bad.UV]];
  if(m&&m.step!=null)rows.push(['Articular step / gap',fmt(m.step,' mm',1),'< 2 mm',bad.step]);
- return html`<div className="app">
-  <div className="stage"><div className="gl" ref=${host}></div>
-   ${err?html`<div className="err">WebGL is not available in this browser.</div>`:null}
-   <div className="hud"><b>${I.t}</b><span>${sideW} wrist · ${nl?'intact':Math.round(d*100)+'% displaced'}</span></div>
-   <div className="legend">${!nl&&tg.tint?html`<span><i style=${{background:'#FF8C73'}}></i>Displaced fragment</span>`:null}${!nl&&!tg.xray?html`<span><i style=${{background:'#D0021B'}}></i>Fracture line / surface</span>`:null}${tg.cart?html`<span><i style=${{background:'#4da3ff'}}></i>Articular cartilage</span>`:null}${tg.meas?html`<span><i style=${{background:'#fbbf24'}}></i>Radial inclination</span><span><i style=${{background:'#4ade80'}}></i>Radial height</span><span><i style=${{background:'#c084fc'}}></i>Ulnar variance</span><span><i style=${{background:'#38bdf8'}}></i>Palmar tilt</span>`:null}</div>
-   ${fp}
-   <div className="views">${[['home','3/4'],['ap','AP'],['lat','Lateral'],['art','Articular'],['hand','Hand']].map(([k,l])=>html`<button key=${k} onClick=${()=>view(k)}>${l}</button>`)}${SIDEG}</div>
-  </div>
-  <aside className="panel">
-   ${REG&&REG.Switch?html`<${REG.Switch} cur="wrist"/>`:null}
-   <h1>Distal radius</h1><p className="sub">Distal radius fractures · ${sideW.toLowerCase()} wrist</p>
+ const curNl=hand?hnl:nl,soft=hand&&HI&&HI.spec&&HI.spec.soft&&HI.spec.soft.some(s=>!s.band);
+ const ligLeg=tg.lig?html`<span><i style=${{background:'#22d3ee'}}></i>Ligament</span><span><i style=${{background:'#f59e0b'}}></i>Stretched</span><span><i style=${{background:'#ef4444'}}></i>Torn</span>`:null;
+ const dispBox=curNl?html`<p className="note">Pick ${hand?'an injury':'a fracture'} to watch it develop from normal anatomy.</p>`:html`<div><h3>${hand?'Displacement':'Fracture displacement'}</h3>
+    <div className="sl"><span className="note" style=${{margin:0}}>0% reduced → 100% displaced</span><b>${Math.round(d*100)}%</b></div>
+    <input type="range" min="0" max="1" step="0.005" value=${d} aria-label="Displacement" onChange=${e=>{setPlay(false);setD(+e.target.value)}}/>
+    <div className="row"><button className="btn pri" onClick=${playBtn}>${play?'Pause':'Animate displacement'}</button><button className="btn" onClick=${()=>{setPlay(false);setD(0)}}>Reduce</button></div></div>`;
+ const radiusPanel=html`<h1>Distal radius</h1><p className="sub">Distal radius fractures · ${sideW.toLowerCase()} wrist</p>
    <button className=${'opt nrm'+(nl?' on':'')} aria-pressed=${nl} onClick=${()=>pick('normal')}><b>Normal anatomy</b></button>
    <h3>Classification</h3>
    <div className="seg3" role="tablist">${SYS.map(s=>html`<button key=${s.k} role="tab" aria-selected=${sys===s.k} className=${sys===s.k?'on':''} onClick=${()=>setSys(s.k)}>${s.t}</button>`)}</div>
@@ -3459,10 +3947,7 @@ function App(){
    <div className=${S.k==='ao'?'grid3':'grid2'}>${S.types.map(t=>{const on=curT===t;return html`<button key=${t.c} className=${'opt'+(on?' on':'')} aria-pressed=${on} onClick=${()=>pickT(t)}><b>${(sys==='ao'?'':'Type ')+t.c}</b><span>${t.s||t.n}</span></button>`})}</div>
    ${curT&&curT.ep.length>1?html`<h3>Fracture pattern</h3><div className="seg sub">${curT.ep.map(([k,l,u])=>html`<button key=${k} className=${mk===k?'on':''} aria-pressed=${mk===k} onClick=${()=>pick(k,u)}>${l}</button>`)}</div>`:null}
    ${!nl&&!curT?html`<p className="note">${I.sh||I.t} has no dedicated ${S.t} group.</p>`:null}
-   ${nl?html`<p className="note">Pick a fracture to watch it develop from normal anatomy.</p>`:html`<div><h3>Fracture displacement</h3>
-    <div className="sl"><span className="note" style=${{margin:0}}>0% reduced → 100% displaced</span><b>${Math.round(d*100)}%</b></div>
-    <input type="range" min="0" max="1" step="0.005" value=${d} aria-label="Fracture displacement" onChange=${e=>{setPlay(false);setD(+e.target.value)}}/>
-    <div className="row"><button className="btn pri" onClick=${playBtn}>${play?'Pause':'Animate displacement'}</button><button className="btn" onClick=${()=>{setPlay(false);setD(0)}}>Reduce</button></div></div>`}
+   ${dispBox}
    <h3>Exploded view</h3>
    <div className="sl"><span className="note" style=${{margin:0}}>Separate fragments and lift the carpus</span><b>${Math.round(ex*100)}%</b></div>
    <input type="range" min="0" max="1" step="0.01" value=${ex} aria-label="Exploded view" onChange=${e=>setEx(+e.target.value)}/>
@@ -3470,15 +3955,44 @@ function App(){
    <table className="rp"><thead><tr><th></th><th>Now</th><th>Normal</th></tr></thead><tbody>${rows.map(([a,b,c,x])=>html`<tr key=${a} className=${x?'bad':''}><th>${a}</th><td>${b}</td><td>${c}</td></tr>`)}</tbody></table>
    ${mk==='avulsion'?html`<p className="note">Radial inclination and height are not shown: the styloid tip has avulsed with the carpus.</p>`:null}
    <h3>Display</h3>
-   <div className="chk">${[['labels','Labels'],['xray','X-ray mode'],['cart','Cartilage'],['meas','Measurements'],['hand','Hand bones'],['tint','Fragment colours']].map(([k,l])=>html`<label key=${k}><input type="checkbox" checked=${tg[k]} onChange=${e=>k==='xray'?setXr(e.target.checked):setTg({...tg,[k]:e.target.checked})}/>${l}</label>`)}
+   <div className="chk">${[['labels','Labels'],['xray','X-ray mode'],['cart','Cartilage'],['meas','Measurements'],['hand','Hand bones'],['tint','Fragment colours'],['lig','Ligaments']].map(([k,l])=>html`<label key=${k}><input type="checkbox" checked=${tg[k]} onChange=${e=>k==='xray'?setXr(e.target.checked):setTg({...tg,[k]:e.target.checked})}/>${l}</label>`)}
     <label key="us" className=${nl?'dis':''}><input type="checkbox" disabled=${nl} checked=${us} onChange=${e=>setUs(e.target.checked)}/>Ulnar styloid fracture</label></div>
    <h3><button className="cmpb" aria-expanded=${cmp} onClick=${()=>setCmp(!cmp)}>${cmp?'▾':'▸'} Compare classifications</button></h3>
    ${cmp?html`<table className="rp cmp"><thead><tr><th>Pattern</th><th>Fernandez</th><th>Frykman</th><th>AO/OTA</th></tr></thead><tbody>${ORDER.map(k=>html`<tr key=${k} className=${mk===k?'cur':''} onClick=${()=>pick(k)}><th>${TYS[k].sh}</th><td>${TYS[k].fer}</td><td>${RN[TYS[k].fry]}/${RN[TYS[k].fry+1]}</td><td>${TYS[k].code}</td></tr>`)}</tbody></table>`:null}
-   <p className="note">The floating panel describes the selected pattern in all three systems. Tap any bone, fragment or label for details. Bones from the supplied 3D model with the labels removed; the carpus was re-seated in the radial fossae and fracture planes are simplified teaching approximations. Amber values are outside commonly accepted limits.</p>
+   <p className="note">The floating panel describes the selected pattern in all three systems. Tap any bone, fragment, ligament or label for details. Bones from the supplied 3D model with the labels removed; the carpus was re-seated in the radial fossae and fracture planes are simplified teaching approximations. Amber values are outside commonly accepted limits.</p>`;
+ const handPanel=html`<h1>Hand</h1><p className="sub">Hand fractures and ligament injuries · ${sideW.toLowerCase()} hand</p>
+   <button className=${'opt nrm'+(hnl?' on':'')} aria-pressed=${hnl} onClick=${()=>hpick('hnormal')}><b>Normal hand</b></button>
+   <h3>Classification</h3>
+   <div className="sysg" role="tablist">${HSYS.map(s=>html`<button key=${s.k} role="tab" aria-selected=${hsys===s.k} className=${hsys===s.k?'on':''} onClick=${()=>setHsys(s.k)}>${s.t}</button>`)}</div>
+   <h3>${HSY.sub}</h3>
+   <div className=${HSY.k==='aoh'?'grid2 aog':'grid2'}>${HSY.types.map(t=>{const on=hcurT===t;return html`<button key=${t.c} className=${'opt'+(on?' on':'')} aria-pressed=${on} onClick=${()=>hpickT(t)}><b>${t.c}</b><span>${t.n}</span></button>`})}</div>
+   ${hcurT&&hcurT.ep.length>1?html`<h3>Pattern</h3><div className="seg sub">${hcurT.ep.map(([k,l])=>html`<button key=${k} className=${hk===k?'on':''} aria-pressed=${hk===k} onClick=${()=>hpick(k)}>${l}</button>`)}</div>`:null}
+   ${!hnl&&!hcurT?html`<p className="note">${HI.sh||HI.t} has no dedicated ${HSY.t} group.</p>`:null}
+   ${HSY.note?html`<p className="note sysn">${HSY.note}</p>`:null}
+   ${dispBox}
+   <h3>Exploded view</h3>
+   <div className="sl"><span className="note" style=${{margin:0}}>Separate the fracture fragments</span><b>${Math.round(ex*100)}%</b></div>
+   <input type="range" min="0" max="1" step="0.01" value=${ex} aria-label="Exploded view" onChange=${e=>setEx(+e.target.value)}/>
+   ${!hnl&&HI.lim?html`<h3>Acceptable limits</h3><table className="rp lim"><tbody>${HI.lim.map(([a,b])=>html`<tr key=${a}><th>${a}</th><td>${b}</td></tr>`)}</tbody></table>`:null}
+   <h3>Display</h3>
+   <div className="chk">${[['labels','Labels'],['xray','X-ray mode'],['lig','Ligaments & tendons'],['tint','Fragment colours']].map(([k,l])=>html`<label key=${k}><input type="checkbox" checked=${tg[k]} onChange=${e=>k==='xray'?setXr(e.target.checked):setTg({...tg,[k]:e.target.checked})}/>${l}</label>`)}</div>
+   <p className="note">Tap any bone, fragment, ligament or tendon for details. The hand bones come from the supplied 3D model; fracture planes, displacements and ligament paths are simplified teaching approximations. Limits are commonly quoted values and vary between sources.</p>`;
+ return html`<div className="app">
+  <div className="stage"><div className="gl" ref=${host}></div>
+   ${err?html`<div className="err">WebGL is not available in this browser.</div>`:null}
+   <div className="hud"><b>${hand?HI.t:I.t}</b><span>${sideW} ${hand?'hand':'wrist'} · ${curNl?'intact':Math.round(d*100)+'% displaced'}</span></div>
+   <div className="legend">${!curNl&&tg.tint?html`<span><i style=${{background:'#FF8C73'}}></i>Displaced fragment</span>`:null}${!curNl&&!tg.xray?html`<span><i style=${{background:'#D0021B'}}></i>Fracture line / surface</span>`:null}${!hand&&tg.cart?html`<span><i style=${{background:'#4da3ff'}}></i>Articular cartilage</span>`:null}${!hand&&tg.meas?html`<span><i style=${{background:'#fbbf24'}}></i>Radial inclination</span><span><i style=${{background:'#4ade80'}}></i>Radial height</span><span><i style=${{background:'#c084fc'}}></i>Ulnar variance</span><span><i style=${{background:'#38bdf8'}}></i>Palmar tilt</span>`:null}${ligLeg}${soft&&tg.lig?html`<span><i style=${{background:'#f1e3b8'}}></i>Tendon</span>`:null}</div>
+   ${fp}
+   <div className="views">${(hand?[['h34','3/4'],['hpa','Dorsal'],['hvol','Palmar'],['hlat','Lateral'],['hobl','Oblique'],['hwhole','Whole']]:[['home','3/4'],['ap','AP'],['lat','Lateral'],['art','Articular'],['hand','Hand']]).map(([k,l])=>html`<button key=${k} onClick=${()=>view(k)}>${l}</button>`)}${SIDEG}</div>
+  </div>
+  <aside className="panel">
+   ${REG&&REG.Switch?html`<${REG.Switch} cur="wrist"/>`:null}
+   <div className="seg2 regsw" role="tablist" aria-label="Region">${[['dr','Distal radius'],['hand','Hand']].map(([k,l])=>html`<button key=${k} role="tab" aria-selected=${reg===k} className=${reg===k?'on':''} onClick=${()=>switchReg(k)}>${l}</button>`)}</div>
+   ${hand?handPanel:radiusPanel}
   </aside></div>`;
 }
 const _r=ReactDOM.createRoot(ROOT);_r.render(html`<${App}/>`);
-return ()=>{_r.unmount();Object.values(GEO).forEach(g=>g&&g.dispose());Object.values(CART).forEach(g=>g&&g.dispose());UCYL.dispose()};
+return ()=>{_r.unmount();Object.values(GEO).forEach(g=>g&&g.dispose&&g.dispose());Object.values(CART).forEach(g=>g&&g.dispose());UCYL.dispose()};
 };
 
 </script>
