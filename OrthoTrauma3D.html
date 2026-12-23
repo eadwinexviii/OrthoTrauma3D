@@ -9368,7 +9368,7 @@ add('N',{t:'Normal chest wall',sys:'Normal anatomy',ar:[],vo:['AO','BCT','RCC','
 /* ===== one rib: Chest Wall Injury Society ===== */
 {const SY='Displacement (CWIS)',FT='Fracture type (CWIS)',XR='CT with thin slices is the reference and defines these groups. A chest film misses about half of all rib fractures; ultrasound finds them at the bedside.',PT='Pain relief comes first: paracetamol, NSAID, and a nerve block when deep breaths hurt. Breathing exercises, early walking.',SWT='Place',SWS=[['f','Anterior'],['s','Lateral'],['b','Posterior']],
  AR=(b,s)=>[blow(b,s)];
- add('CU',{t:'Undisplaced fracture',s:'Undisplaced',sys:SY,swt:SWT,sws:SWS,rw:['cc'],d:'The broken ends still meet over more than 90% of the cross-section.',df:'A blow bends the rib inwards, or pressure from front and back bows it outwards. The intercostal muscles hold the ends together.',xr:XR,tx:PT+' No fixation. Heals in about 6 weeks.',cx:'Can shift in the first two weeks: repeat the film or CT when the pain gets worse. Older people get pneumonia even after one or two fractures.',al:'Place: anterior, lateral or posterior, parted by the anterior and posterior axillary lines.'},
+ add('CU',{t:'Undisplaced fracture',s:'Undisplaced',still:1,sys:SY,swt:SWT,sws:SWS,rw:['cc'],d:'The broken ends still meet over more than 90% of the cross-section.',df:'A blow bends the rib inwards, or pressure from front and back bows it outwards. The intercostal muscles hold the ends together.',xr:XR,tx:PT+' No fixation. Heals in about 6 weeks.',cx:'Can shift in the first two weeks: repeat the film or CT when the pain gets worse. Older people get pneumonia even after one or two fractures.',al:'Place: anterior, lateral or posterior, parted by the anterior and posterior axillary lines.'},
   (S,w)=>{const b=S+6,s=pos(b,w);return{frags:two(b,s,{sl:.35,dir:0,v:SW(b,s,RL(b),[-.035,.03],0)}),fx:[fx(b,s)],ar:AR(b,s),v:vw(b,s,17),ic:[b],mz:1}});
  add('CO',{t:'Offset fracture',s:'Offset',sys:SY,swt:SWT,sws:SWS,rw:['cc'],d:'The broken ends have slipped, but they still touch.',df:'The anterior part follows the sternum inwards, the posterior part stays with the spine. The ends slide past each other by part of their thickness.',xr:XR,tx:PT+' Fixation is not routine for a single offset rib.',cx:'Air or blood in the chest, a torn intercostal artery, bruised lung under the blow.',al:'Place: anterior, lateral or posterior, parted by the anterior and posterior axillary lines.'},
   (S,w)=>{const b=S+6,s=pos(b,w);return{frags:two(b,s,{sl:.35,dir:0,d:SW(b,s,1,[.12,-.06],0),v:SW(b,s,RL(b),[-.36,.16],0)}),fx:[fx(b,s)],ar:AR(b,s),v:vw(b,s,17),ic:[b],mz:1}});
@@ -9533,7 +9533,7 @@ const RG=[
  {k:'cart',t:'Cartilage',sys:[['Cartilage injuries',['KF','KC','KS','KT']]]},
  {k:'ster',t:'Sternum',sys:[['AO/OTA 16.3',['M1A','M1B','M1C','M2A','M2B','M2C','M3A','M3B','M3C']],['Manubriosternal dislocation',['D1','D2']],['Special forms',['SB','SI','SS']]]},
  {k:'cause',t:'Causes',sys:[['Stress fractures',['T1R','ROW','GLF','COU']],['Resuscitation',['CPR']],['Infant',['INF']]]},
- {k:'in',t:'Inside',sys:[['AO/OTA modifiers',['I1','I2','I3','I4','I5','I6']]]}];
+ {k:'in',t:'Organs',sys:[['AO/OTA modifiers',['I1','I2','I3','I4','I5','I6']]]}];
 /* no movement by itself for people who have asked their device for less motion */
 const STILL=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const AUTO=['lig','ves','gho','org','gir','brth','ct'];
@@ -9570,7 +9570,7 @@ function App(){
  useEffect(()=>{const go=p=>{const sd=p[p.length-1];if(sd==='L'||sd==='R')setSide(sd);setPlay(false);setVr(null);setOv({});setTy(N);const i=RG.findIndex(r=>r.k===p[0]);if(i>=0)setReg(i);setSys(0);setTimeout(()=>look('home'),40)};(window.__go=window.__go||{}).chest=go;const q=(window.__goQ||{}).chest;if(q){delete window.__goQ.chest;go(q)}});
  useEffect(()=>{if(!play)return;let raf,last=performance.now();const step=t=>{const dt=Math.min(.05,(t-last)/1000);last=t;const n=Math.min(1,dr.current+dt/2.4);setD(n);dr.current=n;if(n>=1){setPlay(false);return}raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step);return()=>cancelAnimationFrame(raf)},[play]);
  const pick=(k,w)=>{setVr(w||null);setTy(k);setTimeout(()=>look(typ(k,w,side).v||'home'),10)},load=k=>{if(k!==ty)setOv({});pick(k)},goReg=i=>{setReg(i);setSys(0);load(RG[i].sys[0][1][0])},goSys=j=>{setSys(j);load(RG[reg].sys[j][1][0])};
- const R=RG[reg],S=R.sys[sys],mov=!nl&&!!(I.frags&&I.frags.length||I.gp||I.wm),jt=!(I.frags&&I.frags.length)&&mov;
+ const R=RG[reg],S=R.sys[sys],mov=!nl&&!I.still&&!!(I.frags&&I.frags.length||I.gp||I.wm),jt=!(I.frags&&I.frags.length)&&mov;
  const playBtn=()=>{if(play){setPlay(false);return}if(d>=.999){setD(0);dr.current=0}setPlay(true)};
  const XRK=['ao','force','tint','sec'],xr0=useRef(null),flip=(k,on)=>{if(k==='xray'){if(on){xr0.current=Object.fromEntries(XRK.map(q=>[q,tg0[q]]));setTg({...tg0,xray:true,...Object.fromEntries(XRK.map(q=>[q,false]))})}else{setTg({...tg0,xray:false,...(xr0.current||{})});xr0.current=null}}else if(AUTO.includes(k))setOv({...ov,[k]:on});else setTg({...tg0,...(on&&k==='ao'?{sec:false}:on&&k==='sec'?{ao:false}:{}),[k]:on})};
  let fp;
